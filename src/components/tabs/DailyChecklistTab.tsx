@@ -1,44 +1,136 @@
-import React, { useState, useEffect } from 'react';
-import { ChecklistItem } from '../../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import { ChecklistItem, HabitHistoryMap } from '../../types';
 import { storageHelper } from '../../utils/storage';
-import { CheckSquare, Plus, RotateCcw, Check, Flame, Sparkles, Trash2 } from 'lucide-react';
+import { notifyAppDataUpdated } from '../../utils/fullAppBackup';
+import {
+  getTodayLocalIso,
+  addDaysIso,
+  formatFullDateIt,
+  isHabitScheduledForIso,
+  getDayCompletionStats,
+  calculateConsecutiveStreak
+} from '../../utils/habitTracker';
+import { ChecklistMonthlySection } from './ChecklistMonthlySection';
+import { ChecklistAnnualSection } from './ChecklistAnnualSection';
+import {
+  CheckSquare,
+  Plus,
+  RotateCcw,
+  Check,
+  Flame,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  BarChart3,
+  Calendar,
+  Dumbbell,
+  Moon,
+  Droplets,
+  Sparkles,
+  Footprints,
+  Utensils,
+  Sun
+} from 'lucide-react';
+
+type ChecklistSubView = 'oggi' | 'mensile' | 'annuale';
+
+function getHabitIcon(habit: ChecklistItem) {
+  switch (habit.category) {
+    case 'sleep':
+      return <Moon className="w-4 h-4 text-indigo-300 shrink-0" />;
+    case 'hydration':
+      return <Droplets className="w-4 h-4 text-cyan-300 shrink-0" />;
+    case 'routine':
+      return <Sun className="w-4 h-4 text-amber-300 shrink-0" />;
+    case 'skincare':
+      return <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />;
+    case 'face':
+      return <Sparkles className="w-4 h-4 text-teal-300 shrink-0" />;
+    case 'steps':
+      return <Footprints className="w-4 h-4 text-lime-300 shrink-0" />;
+    case 'diet':
+      return <Utensils className="w-4 h-4 text-orange-300 shrink-0" />;
+    case 'fitness':
+      return <Dumbbell className="w-4 h-4 text-blue-400 shrink-0" />;
+    default:
+      return <CheckSquare className="w-4 h-4 text-blue-300 shrink-0" />;
+  }
+}
 
 export const DailyChecklistTab: React.FC = () => {
+  const todayIso = getTodayLocalIso();
+
+  const [subView, setSubView] = useState<ChecklistSubView>('oggi');
+  const [activeDateIso, setActiveDateIso] = useState<string>(todayIso);
   const [items, setItems] = useState<ChecklistItem[]>(() => storageHelper.getChecklist().items);
-  const [streak, setStreak] = useState<number>(() => storageHelper.getStreak());
+  const [history, setHistory] = useState<HabitHistoryMap>(() => storageHelper.getHabitHistory());
+  const [routineStartIso, setRoutineStartIso] = useState<string>(() =>
+    storageHelper.getChecklistRoutineStartDate()
+  );
+
   const [newTitle, setNewTitle] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
 
-  // Save checklist whenever items change
+  // Sync if backup restored externally
   useEffect(() => {
-    storageHelper.saveChecklist(items);
+    const syncAll = () => {
+      setItems(storageHelper.getChecklist().items);
+      setHistory(storageHelper.getHabitHistory());
+      setRoutineStartIso(storageHelper.getChecklistRoutineStartDate());
+    };
+    window.addEventListener('glowup-data-restored', syncAll);
+    window.addEventListener('storage', syncAll);
+    return () => {
+      window.removeEventListener('glowup-data-restored', syncAll);
+      window.removeEventListener('storage', syncAll);
+    };
+  }, []);
 
-    // Calculate completion and update streak if 100%
-    const total = items.length;
-    const completedCount = items.filter(i => i.completed).length;
-    if (total > 0 && completedCount === total) {
-      // Completed all for today
-      const currentStreak = storageHelper.getStreak();
-      const newStreak = currentStreak + 1;
-      storageHelper.saveStreak(newStreak);
-      setStreak(newStreak);
-    }
-  }, [items]);
+  // Recompute consecutive streak from habitHistory + persist checklist & history
+  const streak = useMemo(
+    () => calculateConsecutiveStreak(items, history, todayIso, routineStartIso),
+    [items, history, todayIso, routineStartIso]
+  );
 
-  const toggleItem = (id: string) => {
-    setItems(prev =>
-      prev.map(item => {
-        if (item.id === id) {
-          const nextState = !item.completed;
+  useEffect(() => {
+    storageHelper.saveHabitHistory(history);
+    const todayRecord = history[todayIso] || {};
+    const syncedItems = items.map((item) => ({
+      ...item,
+      completed: Boolean(todayRecord[item.id])
+    }));
+    storageHelper.saveChecklist(syncedItems);
+    storageHelper.saveStreak(Math.max(1, streak));
+  }, [history, items, todayIso, streak]);
+
+  const handleToggleHabit = (dateIso: string, habitId: string) => {
+    const targetHabit = items.find((h) => h.id === habitId);
+    if (!targetHabit) return;
+    if (dateIso > todayIso) return;
+    if (!isHabitScheduledForIso(targetHabit, dateIso)) return;
+
+    setHistory((prev) => {
+      const prevDay = prev[dateIso] || {};
+      const nextVal = !prevDay[habitId];
+      const nextDay = { ...prevDay, [habitId]: nextVal };
+      return { ...prev, [dateIso]: nextDay };
+    });
+
+    if (dateIso === todayIso) {
+      setItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== habitId) return item;
+          const nextState = !(history[todayIso]?.[habitId]);
           return {
             ...item,
             completed: nextState,
-            timeCompleted: nextState ? new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : undefined
+            timeCompleted: nextState
+              ? new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+              : undefined
           };
-        }
-        return item;
-      })
-    );
+        })
+      );
+    }
   };
 
   const handleAddItem = (e: React.FormEvent) => {
@@ -48,188 +140,408 @@ export const DailyChecklistTab: React.FC = () => {
     const newItem: ChecklistItem = {
       id: `custom_${Date.now()}`,
       title: newTitle.trim(),
-      category: 'face',
+      subtitle: 'Abitudine personalizzata',
+      category: 'routine',
       completed: false,
       isCustom: true
     };
 
-    setItems(prev => [...prev, newItem]);
+    const nextItems = [...items, newItem];
+    setItems(nextItems);
+    storageHelper.saveChecklist(nextItems);
     setNewTitle('');
     setShowAddModal(false);
   };
 
   const deleteCustomItem = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setItems(prev => prev.filter(i => i.id !== id));
+    const nextItems = items.filter((i) => i.id !== id);
+    setItems(nextItems);
+    storageHelper.saveChecklist(nextItems);
   };
 
-  const resetToday = () => {
-    setItems(prev => prev.map(i => ({ ...i, completed: false, timeCompleted: undefined })));
+  const resetActiveDay = () => {
+    setHistory((prev) => {
+      const next = { ...prev };
+      delete next[activeDateIso];
+      return next;
+    });
+    if (activeDateIso === todayIso) {
+      setItems((prev) => prev.map((i) => ({ ...i, completed: false, timeCompleted: undefined })));
+    }
   };
 
-  const completedCount = items.filter(i => i.completed).length;
-  const totalCount = items.length;
-  const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const handleChangeRoutineStart = (nextIso: string) => {
+    setRoutineStartIso(nextIso);
+    storageHelper.saveChecklistRoutineStartDate(nextIso);
+    notifyAppDataUpdated();
+  };
+
+  const handleJumpToDayFromOverview = (dateIso: string) => {
+    setActiveDateIso(dateIso);
+    setSubView('oggi');
+  };
+
+  const activeDayStats = useMemo(
+    () => getDayCompletionStats(activeDateIso, items, history, todayIso),
+    [activeDateIso, items, history, todayIso]
+  );
+
+  const isViewingToday = activeDateIso === todayIso;
+  const activeDateRecord = history[activeDateIso] || {};
+  const circleCircumference = 138;
+  const circleOffset =
+    circleCircumference - (circleCircumference * activeDayStats.percent) / 100;
 
   return (
-    <div className="space-y-4 pb-20 pt-2 animate-in fade-in duration-200">
-      {/* Progress & Stats Card */}
-      <div className="p-4 rounded-3xl glass-card border border-white/10 shadow-2xl space-y-3 relative overflow-hidden">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
-            <div className="p-2 rounded-2xl bg-[#00FFD1]/10 text-cyan-300 border border-[#00FFD1]/30 shadow-neon">
-              <CheckSquare className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white">Checklist Giornaliera</h2>
-              <p className="text-[10px] text-gray-400 uppercase tracking-widest font-medium">Spunta le tue abitudini</p>
-            </div>
-          </div>
+    <div className="space-y-4 pb-24 pt-2 animate-in fade-in duration-200">
+      {/* Top Workspace Segmented Bar (Oggi | Mensile & Grafico | Annuale) */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#15181E] border border-white/10">
+        <button
+          type="button"
+          onClick={() => setSubView('oggi')}
+          className={`min-h-[42px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+            subView === 'oggi'
+              ? 'bg-[#2563EB] text-white shadow-sm'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+          <span>Oggi</span>
+        </button>
 
-          <div className="flex items-center space-x-1.5 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-400 font-extrabold text-xs">
-            <Flame className="w-3.5 h-3.5 text-orange-400 fill-orange-400" />
-            <span>{streak}d Combo</span>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => setSubView('mensile')}
+          className={`min-h-[42px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+            subView === 'mensile'
+              ? 'bg-[#2563EB] text-white shadow-sm'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+          <span>Mensile</span>
+        </button>
 
-        {/* Circular Progress & Percentage */}
-        <div className="p-3 rounded-2xl bg-black/40 border border-white/5 flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Progresso di Oggi</div>
-            <div className="text-base font-extrabold text-white flex items-center gap-1.5">
-              <span>{completedCount} su {totalCount} completati</span>
-            </div>
-            {progressPercent === 100 && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-300 bg-[#00FFD1]/10 px-2.5 py-0.5 rounded-full border border-[#00FFD1]/30 shadow-neon">
-                <Sparkles className="w-3 h-3 text-cyan-300" /> Tutte le routine completate!
-              </span>
-            )}
-          </div>
-
-          <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
-            <svg className="w-14 h-14 transform -rotate-90">
-              <circle
-                cx="28"
-                cy="28"
-                r="22"
-                stroke="currentColor"
-                strokeWidth="4"
-                className="text-white/10"
-                fill="transparent"
-              />
-              <circle
-                cx="28"
-                cy="28"
-                r="22"
-                stroke="#00FFD1"
-                strokeWidth="4"
-                className="transition-all duration-500"
-                fill="transparent"
-                strokeDasharray={138}
-                strokeDashoffset={138 - (138 * progressPercent) / 100}
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="absolute text-xs font-extrabold text-cyan-300">
-              {progressPercent}%
-            </span>
-          </div>
-        </div>
-
-        {/* Action controls */}
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-neon text-black font-extrabold text-xs flex items-center justify-center space-x-1.5 shadow-neon uppercase tracking-wider transition-all active:scale-95"
-          >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>Aggiungi Azione</span>
-          </button>
-          <button
-            onClick={resetToday}
-            className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs flex items-center justify-center space-x-1 border border-white/10 uppercase tracking-wider transition-colors"
-            title="Azzera per oggi"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setSubView('annuale')}
+          className={`min-h-[42px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+            subView === 'annuale'
+              ? 'bg-[#2563EB] text-white shadow-sm'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5 shrink-0" />
+          <span>Annuale</span>
+        </button>
       </div>
 
-      {/* Checklist items list */}
-      <div className="space-y-2">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            onClick={() => toggleItem(item.id)}
-            className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between shadow-sm select-none ${
-              item.completed
-                ? 'bg-[#00FFD1]/15 border-[#00FFD1]/40 text-cyan-200 shadow-neon'
-                : 'glass-card border-white/5 text-gray-200 hover:border-white/20'
-            }`}
-          >
-            <div className="flex items-center space-x-3">
-              <div
-                className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-all shrink-0 ${
-                  item.completed
-                    ? 'bg-neon border-neon text-black shadow-neon'
-                    : 'border-white/20 bg-black/40'
-                }`}
-              >
-                {item.completed && <Check className="w-4 h-4 stroke-[3]" />}
+      {/* ================================================================= */}
+      {/* TAB 1: OGGI (DAILY CHECKLIST)                                     */}
+      {/* ================================================================= */}
+      {subView === 'oggi' && (
+        <div className="space-y-4">
+          {/* Date Selector & Progress Header */}
+          <div className="p-4 rounded-3xl bg-[#15181E] border border-white/10 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveDateIso(addDaysIso(activeDateIso, -1))}
+                  aria-label="Giorno precedente"
+                  className="min-w-[38px] min-h-[38px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-gray-200 cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+
+                <div className="min-w-0 px-1">
+                  <h2 className="text-sm font-bold text-white truncate">
+                    {isViewingToday ? 'Checklist di Oggi' : 'Checklist Giorno'}
+                  </h2>
+                  <p className="text-[11px] text-blue-300 font-medium truncate">
+                    {formatFullDateIt(activeDateIso)}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isViewingToday}
+                  onClick={() => setActiveDateIso(addDaysIso(activeDateIso, 1))}
+                  aria-label="Giorno successivo"
+                  className={`min-w-[38px] min-h-[38px] rounded-xl border flex items-center justify-center shrink-0 ${
+                    isViewingToday
+                      ? 'bg-white/[0.02] border-white/5 text-gray-600 cursor-not-allowed'
+                      : 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-200 cursor-pointer'
+                  }`}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-              <div>
-                <span className={`text-xs font-bold block ${item.completed ? 'line-through text-gray-400' : 'text-white'}`}>
-                  {item.title}
-                </span>
-                {item.completed && item.timeCompleted && (
-                  <span className="text-[10px] text-cyan-300 font-semibold uppercase tracking-wider">
-                    Completato alle {item.timeCompleted}
-                  </span>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!isViewingToday && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveDateIso(todayIso)}
+                    className="px-2.5 py-1.5 rounded-xl bg-blue-500/20 border border-blue-400/40 text-blue-200 text-[11px] font-bold cursor-pointer"
+                  >
+                    Oggi
+                  </button>
                 )}
+                <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-orange-500/10 border border-orange-500/25 text-orange-300 font-bold text-xs tabular-nums">
+                  <Flame className="w-3.5 h-3.5 text-orange-400 fill-orange-400" />
+                  <span>{streak}d</span>
+                </div>
               </div>
             </div>
 
-            {item.isCustom && (
-              <button
-                onClick={(e) => deleteCustomItem(item.id, e)}
-                className="p-1.5 rounded-xl bg-white/5 text-gray-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
-                title="Elimina voce personalizzata"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
+            {/* Progress Ring Card */}
+            <div className="p-3.5 rounded-2xl bg-black/45 border border-white/5 flex items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="text-[11px] text-gray-400 font-medium">
+                  {isViewingToday ? 'Progresso di Oggi' : 'Completamento del Giorno'}
+                </div>
+                <div className="text-lg font-extrabold text-white tabular-nums">
+                  {activeDayStats.completedCount} su {activeDayStats.activeCount} completati
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubView('mensile')}
+                  className="text-[11px] font-semibold text-blue-400 hover:text-blue-300 underline cursor-pointer text-left"
+                >
+                  Vedi quadratini e grafico del mese →
+                </button>
+              </div>
 
-      {/* Modal to add custom action */}
+              <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
+                <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="22"
+                    stroke="rgba(255,255,255,0.1)"
+                    strokeWidth="4.5"
+                    fill="transparent"
+                  />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="22"
+                    stroke={activeDayStats.percent === 100 ? '#22C55E' : '#3B82F6'}
+                    strokeWidth="4.5"
+                    className="transition-all duration-300"
+                    fill="transparent"
+                    strokeDasharray={circleCircumference}
+                    strokeDashoffset={circleOffset}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="absolute text-xs font-extrabold text-white tabular-nums">
+                  {activeDayStats.percent}%
+                </span>
+              </div>
+            </div>
+
+            {/* Actions: Add & Reset */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="flex-1 min-h-[42px] py-2 px-3 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Aggiungi Voce</span>
+              </button>
+              <button
+                type="button"
+                onClick={resetActiveDay}
+                className="min-h-[42px] py-2 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-semibold text-xs flex items-center justify-center gap-1.5 border border-white/10 transition-colors cursor-pointer"
+                title="Azzera spunte per questo giorno"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Habit Rows */}
+          <div className="space-y-2">
+            {items.map((item) => {
+              const isScheduledToday = isHabitScheduledForIso(item, activeDateIso);
+              const isGym = Boolean(item.activeDaysOfWeek && item.activeDaysOfWeek.length > 0);
+              const isChecked = isScheduledToday && Boolean(activeDateRecord[item.id]);
+
+              // Special disabled appearance for Palestra on Tue/Thu/Sat/Sun
+              if (isGym && !isScheduledToday) {
+                return (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-2xl border border-blue-500/20 bg-[#111622] flex items-center justify-between gap-3 opacity-75 select-none"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-7 h-7 rounded-lg border border-blue-500/25 bg-black/40 flex items-center justify-center shrink-0">
+                        <span className="w-2.5 h-0.5 rounded-full bg-blue-400/50" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <Dumbbell className="w-3.5 h-3.5 text-blue-400/70 shrink-0" />
+                          <span className="text-sm font-bold text-blue-200/80 truncate">
+                            {item.title}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-gray-400 block">
+                          Giorno di riposo · Valido solo Lun · Mer · Ven
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="text-[10px] font-semibold text-blue-300/70 shrink-0">
+                      Riposo
+                    </span>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={item.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleToggleHabit(activeDateIso, item.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleToggleHabit(activeDateIso, item.id);
+                    }
+                  }}
+                  className={`min-h-[58px] p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 select-none active:scale-[0.99] ${
+                    isGym
+                      ? isChecked
+                        ? 'bg-blue-600/20 border-blue-400/60 text-white'
+                        : 'bg-blue-950/35 border-blue-500/45 text-white hover:border-blue-400'
+                      : isChecked
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-white'
+                      : 'bg-[#15181E] border-white/10 text-gray-200 hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {/* Blue Checkbox matching screenshot */}
+                    <div
+                      className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-all shrink-0 ${
+                        isChecked
+                          ? 'bg-[#3B82F6] border-[#60A5FA] text-white shadow-[0_0_12px_rgba(59,130,246,0.45)]'
+                          : isGym
+                          ? 'border-blue-400/70 bg-blue-950/50'
+                          : 'border-white/25 bg-black/40'
+                      }`}
+                    >
+                      {isChecked && <Check className="w-4 h-4 stroke-[3]" />}
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        {getHabitIcon(item)}
+                        <span
+                          className={`text-sm font-bold truncate ${
+                            isChecked ? 'text-blue-200' : 'text-white'
+                          }`}
+                        >
+                          {item.title}
+                        </span>
+                      </div>
+
+                      {isGym ? (
+                        <span
+                          className={`text-[11px] block mt-0.5 ${
+                            isChecked ? 'text-blue-200 font-medium' : 'text-blue-300/90'
+                          }`}
+                        >
+                          {isChecked
+                            ? 'Palestra completata (Lun · Mer · Ven)'
+                            : 'Valido oggi (Lun · Mer · Ven) — se non spunti = non andato'}
+                        </span>
+                      ) : (
+                        item.subtitle && (
+                          <span className="text-[11px] text-gray-400 block mt-0.5 truncate">
+                            {isChecked && isViewingToday && item.timeCompleted
+                              ? `Completato alle ${item.timeCompleted}`
+                              : item.subtitle}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {item.isCustom && (
+                    <button
+                      type="button"
+                      onClick={(e) => deleteCustomItem(item.id, e)}
+                      className="p-2 rounded-xl bg-white/5 text-gray-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                      title="Elimina voce personalizzata"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* TAB 2: MENSILE & GRAFICO (TABELLA QUADRATINI + LINEA + CALENDARIO) */}
+      {/* ================================================================= */}
+      {subView === 'mensile' && (
+        <ChecklistMonthlySection
+          habits={items}
+          history={history}
+          onToggleCell={handleToggleHabit}
+          onSelectDateForTodayView={handleJumpToDayFromOverview}
+        />
+      )}
+
+      {/* ================================================================= */}
+      {/* TAB 3: ANNUALE & TRAGUARDI (14 SET -> FINE ANNO + 2027 COUNTDOWN) */}
+      {/* ================================================================= */}
+      {subView === 'annuale' && (
+        <ChecklistAnnualSection
+          habits={items}
+          history={history}
+          routineStartIso={routineStartIso}
+          onChangeRoutineStartIso={handleChangeRoutineStart}
+          onSelectDateForTodayView={handleJumpToDayFromOverview}
+        />
+      )}
+
+      {/* Modal to add custom habit */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="glass-card border border-white/10 rounded-3xl p-5 w-full max-w-sm space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider">Aggiungi Nuova Azione Quotidiana</h3>
+          <div className="bg-[#15181E] border border-white/15 rounded-3xl p-5 w-full max-w-sm space-y-4 shadow-2xl">
+            <h3 className="text-sm font-bold text-white">Aggiungi Nuova Abitudine</h3>
             <form onSubmit={handleAddItem} className="space-y-3">
               <input
                 type="text"
-                placeholder="Es. Massaggio facciale 3 min..."
+                placeholder="Es. Stretching 10 minuti..."
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                className="w-full py-2.5 px-3 rounded-xl bg-black/50 border border-white/10 text-white text-xs focus:outline-none focus:border-[#00FFD1]"
+                className="w-full py-2.5 px-3 rounded-xl bg-black/50 border border-white/15 text-white text-sm focus:outline-none focus:border-blue-400"
                 autoFocus
               />
-              <div className="flex items-center space-x-2 pt-2">
+              <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-white/5 text-gray-300 font-bold text-xs hover:bg-white/10 uppercase tracking-wider transition-colors"
+                  className="flex-1 min-h-[42px] py-2 rounded-xl bg-white/5 text-gray-300 font-bold text-xs hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   Annulla
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-neon text-black font-extrabold text-xs uppercase tracking-wider shadow-neon transition-colors"
+                  className="flex-1 min-h-[42px] py-2 rounded-xl bg-[#2563EB] text-white font-bold text-xs hover:bg-blue-500 transition-colors cursor-pointer"
                 >
-                  Salva Azione
+                  Salva
                 </button>
               </div>
             </form>
@@ -239,4 +551,3 @@ export const DailyChecklistTab: React.FC = () => {
     </div>
   );
 };
-

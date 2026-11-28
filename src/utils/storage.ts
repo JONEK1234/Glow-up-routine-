@@ -1,9 +1,12 @@
-import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData } from '../types';
+import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap } from '../types';
+import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
 
 const STORAGE_KEYS = {
   WATER: 'glowup_water_log_v1',
-  CHECKLIST: 'glowup_checklist_v1',
-  CHECKLIST_DATE: 'glowup_checklist_date_v1',
+  CHECKLIST: 'glowup_checklist_v2',
+  CHECKLIST_DATE: 'glowup_checklist_date_v2',
+  HABIT_HISTORY: 'glowup_habit_history_v1',
+  CHECKLIST_ROUTINE_START: 'glowup_checklist_routine_start_v1',
   PROGRESS_PHOTOS: 'glowup_photos_v1',
   MEDIA_LINKS: 'glowup_links_v1',
   STORE_PRODUCTS: 'glowup_store_v1',
@@ -14,15 +17,22 @@ const STORAGE_KEYS = {
 };
 
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
-  { id: 'c1', title: '8-9 ore di sonno', category: 'sleep', completed: false },
-  { id: 'c2', title: "2-3 litri d'acqua", category: 'hydration', completed: false },
-  { id: 'c3', title: 'Skincare (Mattina e Sera)', category: 'skincare', completed: false },
-  { id: 'c5', title: 'Posizione della lingua sul palato (Mewing)', category: 'face', completed: false },
-  { id: 'c6', title: 'Masticare gomma per 15/20 minuti', category: 'face', completed: false },
-  { id: 'c7', title: 'Controllo postura quotidiano', category: 'posture', completed: false },
-  { id: 'c9', title: 'Routine occhi/orbicolari (5 min)', category: 'eyes', completed: false },
-  { id: 'c10', title: 'Regola 20-20-20 per schermi', category: 'eyes', completed: false },
-  { id: 'c11', title: 'Alimentazione pulita', category: 'diet', completed: false }
+  { id: 'h_sleep', title: '8+ ore di sonno', subtitle: 'Recupero notturno completo', category: 'sleep', completed: false },
+  { id: 'h_water', title: 'Bere 2,5 L di acqua al giorno', subtitle: 'Idratazione costante', category: 'hydration', completed: false },
+  { id: 'h_routine', title: 'Routine', subtitle: 'Abitudini quotidiane & postura', category: 'routine', completed: false },
+  { id: 'h_skincare', title: 'Skincare', subtitle: 'Cura viso mattina e sera', category: 'skincare', completed: false },
+  { id: 'h_lymph', title: 'Massaggio linfatico', subtitle: 'Drenaggio e definizione viso', category: 'face', completed: false },
+  { id: 'h_steps', title: '10.000 passi al giorno', subtitle: 'Movimento e ricomposizione', category: 'steps', completed: false },
+  { id: 'h_diet', title: 'Alimentazione corretta', subtitle: 'Piano alimentare e deficit pulito', category: 'diet', completed: false },
+  {
+    id: 'h_gym',
+    title: 'Palestra',
+    subtitle: 'Valido solo Lunedì · Mercoledì · Venerdì',
+    category: 'fitness',
+    completed: false,
+    activeDaysOfWeek: [1, 3, 5],
+    accent: 'blue'
+  }
 ];
 
 export const DEFAULT_STORE_PRODUCTS: StoreProductVideo[] = [
@@ -142,34 +152,86 @@ export const storageHelper = {
     } catch (e) {}
   },
 
-  // Checklist with daily auto-reset logic
+  // Checklist with daily auto-reset logic (local date + synced with multi-day history)
   getChecklist: (): { items: ChecklistItem[]; date: string } => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayLocalIso();
     const savedDate = localStorage.getItem(STORAGE_KEYS.CHECKLIST_DATE);
+    const history = storageHelper.getHabitHistory();
+    const todayRecord = history[today] || {};
 
     try {
       const data = localStorage.getItem(STORAGE_KEYS.CHECKLIST);
-      if (data && savedDate === today) {
-        let loadedItems: ChecklistItem[] = JSON.parse(data);
-        // Clean up chin tucks, cura dei capelli, and update respirazione nasale if present from prior state
-        loadedItems = loadedItems
-          .filter(i => !i.title.toLowerCase().includes('chin tuck') && !i.title.toLowerCase().includes('cura dei capelli'))
-          .map(i => i.title.toLowerCase().includes('respirazione nasale') ? { ...i, title: 'Masticare gomma per 15/20 minuti' } : i);
-        return { items: loadedItems, date: today };
+      if (data) {
+        const loadedItems: ChecklistItem[] = JSON.parse(data);
+        if (Array.isArray(loadedItems) && loadedItems.length > 0) {
+          const synced = loadedItems.map((item) => {
+            const isDone =
+              savedDate === today
+                ? Boolean(todayRecord[item.id] ?? item.completed)
+                : Boolean(todayRecord[item.id]);
+            return {
+              ...item,
+              completed: isDone,
+              timeCompleted: savedDate === today && isDone ? item.timeCompleted : undefined
+            };
+          });
+          if (savedDate !== today) {
+            localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);
+            localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(synced));
+          }
+          return { items: synced, date: today };
+        }
       }
     } catch (e) {}
 
-    // Reset for a new day
+    const initialSynced = INITIAL_CHECKLIST.map((item) => ({
+      ...item,
+      completed: Boolean(todayRecord[item.id])
+    }));
     localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);
-    localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(INITIAL_CHECKLIST));
-    return { items: INITIAL_CHECKLIST, date: today };
+    localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(initialSynced));
+    return { items: initialSynced, date: today };
   },
 
   saveChecklist: (items: ChecklistItem[]) => {
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getTodayLocalIso();
       localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(items));
       localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);
+    } catch (e) {}
+  },
+
+  // Multi-day Habit History (date ISO -> habitId -> boolean)
+  getHabitHistory: (): HabitHistoryMap => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.HABIT_HISTORY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (e) {}
+    return {};
+  },
+
+  saveHabitHistory: (history: HabitHistoryMap) => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.HABIT_HISTORY, JSON.stringify(history));
+    } catch (e) {}
+  },
+
+  getChecklistRoutineStartDate: (): string => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.CHECKLIST_ROUTINE_START);
+      if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    } catch (e) {}
+    return DEFAULT_ROUTINE_START_ISO;
+  },
+
+  saveChecklistRoutineStartDate: (dateIso: string) => {
+    try {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
+        localStorage.setItem(STORAGE_KEYS.CHECKLIST_ROUTINE_START, dateIso);
+      }
     } catch (e) {}
   },
 

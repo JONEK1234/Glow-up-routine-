@@ -42,11 +42,17 @@ export interface WaterLog {
 export interface ChecklistItem {
   id: string;
   title: string;
-  category: 'sleep' | 'hydration' | 'skincare' | 'hair' | 'face' | 'posture' | 'eyes' | 'diet';
+  subtitle?: string;
+  category: 'sleep' | 'hydration' | 'skincare' | 'hair' | 'face' | 'posture' | 'eyes' | 'diet' | 'fitness' | 'routine' | 'steps';
   completed: boolean;
   timeCompleted?: string;
   isCustom?: boolean;
+  /** 0 = Domenica, 1 = Lunedì ... 6 = Sabato. Se omesso = valido tutti i giorni. */
+  activeDaysOfWeek?: number[];
+  accent?: 'blue' | 'cyan';
 }
+
+export type HabitHistoryMap = Record<string, Record<string, boolean>>;
 
 export interface ProgressPhoto {
   id: string;
