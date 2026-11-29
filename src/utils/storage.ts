@@ -7,6 +7,8 @@ const STORAGE_KEYS = {
   CHECKLIST_DATE: 'glowup_checklist_date_v2',
   HABIT_HISTORY: 'glowup_habit_history_v1',
   CHECKLIST_ROUTINE_START: 'glowup_checklist_routine_start_v1',
+  MEDS_HISTORY: 'glowup_meds_history_v1',
+  RYAB_START_DATE: 'glowup_ryab_start_date_v1',
   PROGRESS_PHOTOS: 'glowup_photos_v1',
   MEDIA_LINKS: 'glowup_links_v1',
   STORE_PRODUCTS: 'glowup_store_v1',
@@ -19,7 +21,7 @@ const STORAGE_KEYS = {
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
   { id: 'h_sleep', title: '8+ ore di sonno', subtitle: 'Recupero notturno completo', category: 'sleep', completed: false },
   { id: 'h_water', title: 'Bere 2,5 L di acqua al giorno', subtitle: 'Idratazione costante', category: 'hydration', completed: false },
-  { id: 'h_routine', title: 'Routine', subtitle: 'Abitudini quotidiane & postura', category: 'routine', completed: false },
+  { id: 'h_routine', title: 'Routine Mewing', subtitle: 'Postura lingua, deglutizione & abitudini', category: 'routine', completed: false },
   { id: 'h_skincare', title: 'Skincare', subtitle: 'Cura viso mattina e sera', category: 'skincare', completed: false },
   { id: 'h_lymph', title: 'Massaggio linfatico', subtitle: 'Drenaggio e definizione viso', category: 'face', completed: false },
   { id: 'h_steps', title: '10.000 passi al giorno', subtitle: 'Movimento e ricomposizione', category: 'steps', completed: false },
@@ -169,14 +171,24 @@ export const storageHelper = {
               savedDate === today
                 ? Boolean(todayRecord[item.id] ?? item.completed)
                 : Boolean(todayRecord[item.id]);
+            const migratedItem =
+              item.id === 'h_routine' && item.title.trim() === 'Routine'
+                ? {
+                    ...item,
+                    title: 'Routine Mewing',
+                    subtitle: 'Postura lingua, deglutizione & abitudini'
+                  }
+                : item;
             return {
-              ...item,
+              ...migratedItem,
               completed: isDone,
               timeCompleted: savedDate === today && isDone ? item.timeCompleted : undefined
             };
           });
           if (savedDate !== today) {
             localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);
+            localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(synced));
+          } else {
             localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(synced));
           }
           return { items: synced, date: today };
@@ -231,6 +243,40 @@ export const storageHelper = {
     try {
       if (/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
         localStorage.setItem(STORAGE_KEYS.CHECKLIST_ROUTINE_START, dateIso);
+      }
+    } catch (e) {}
+  },
+
+  // Checklist Cura (Medicinali & Spray giornalieri)
+  getMedsHistory: (): Record<string, Record<string, boolean | string>> => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.MEDS_HISTORY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (e) {}
+    return {};
+  },
+
+  saveMedsHistory: (history: Record<string, Record<string, boolean | string>>) => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.MEDS_HISTORY, JSON.stringify(history));
+    } catch (e) {}
+  },
+
+  getRyabStartDate: (): string => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.RYAB_START_DATE);
+      if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    } catch (e) {}
+    return getTodayLocalIso();
+  },
+
+  saveRyabStartDate: (dateIso: string) => {
+    try {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
+        localStorage.setItem(STORAGE_KEYS.RYAB_START_DATE, dateIso);
       }
     } catch (e) {}
   },

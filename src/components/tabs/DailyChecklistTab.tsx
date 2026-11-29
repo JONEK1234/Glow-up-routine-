@@ -12,6 +12,7 @@ import {
 } from '../../utils/habitTracker';
 import { ChecklistMonthlySection } from './ChecklistMonthlySection';
 import { ChecklistAnnualSection } from './ChecklistAnnualSection';
+import { ChecklistCuraSection } from './ChecklistCuraSection';
 import {
   CheckSquare,
   Plus,
@@ -29,10 +30,11 @@ import {
   Sparkles,
   Footprints,
   Utensils,
-  Sun
+  Sun,
+  Pill
 } from 'lucide-react';
 
-type ChecklistSubView = 'oggi' | 'mensile' | 'annuale';
+type ChecklistSubView = 'oggi' | 'mensile' | 'annuale' | 'cura';
 
 function getHabitIcon(habit: ChecklistItem) {
   switch (habit.category) {
@@ -195,12 +197,12 @@ export const DailyChecklistTab: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-24 pt-2 animate-in fade-in duration-200">
-      {/* Top Workspace Segmented Bar (Oggi | Mensile & Grafico | Annuale) */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#15181E] border border-white/10">
+      {/* Top Workspace Segmented Bar (Oggi | Mensile | Annuale | Cura) */}
+      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#15181E] border border-white/10">
         <button
           type="button"
           onClick={() => setSubView('oggi')}
-          className={`min-h-[42px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+          className={`min-h-[42px] px-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
             subView === 'oggi'
               ? 'bg-[#2563EB] text-white shadow-sm'
               : 'text-gray-400 hover:text-white'
@@ -213,7 +215,7 @@ export const DailyChecklistTab: React.FC = () => {
         <button
           type="button"
           onClick={() => setSubView('mensile')}
-          className={`min-h-[42px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+          className={`min-h-[42px] px-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
             subView === 'mensile'
               ? 'bg-[#2563EB] text-white shadow-sm'
               : 'text-gray-400 hover:text-white'
@@ -226,7 +228,7 @@ export const DailyChecklistTab: React.FC = () => {
         <button
           type="button"
           onClick={() => setSubView('annuale')}
-          className={`min-h-[42px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+          className={`min-h-[42px] px-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
             subView === 'annuale'
               ? 'bg-[#2563EB] text-white shadow-sm'
               : 'text-gray-400 hover:text-white'
@@ -234,6 +236,19 @@ export const DailyChecklistTab: React.FC = () => {
         >
           <Calendar className="w-3.5 h-3.5 shrink-0" />
           <span>Annuale</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubView('cura')}
+          className={`min-h-[42px] px-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+            subView === 'cura'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <Pill className="w-3.5 h-3.5 shrink-0" />
+          <span>Cura</span>
         </button>
       </div>
 
@@ -514,6 +529,11 @@ export const DailyChecklistTab: React.FC = () => {
           onSelectDateForTodayView={handleJumpToDayFromOverview}
         />
       )}
+
+      {/* ================================================================= */}
+      {/* TAB 4: CHECKLIST CURA (TERAPIA & MEDICINALI IN ORDINE)            */}
+      {/* ================================================================= */}
+      {subView === 'cura' && <ChecklistCuraSection />}
 
       {/* Modal to add custom habit */}
       {showAddModal && (
