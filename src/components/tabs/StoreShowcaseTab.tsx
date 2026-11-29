@@ -25,6 +25,18 @@ export const StoreShowcaseTab: React.FC = () => {
     storageHelper.saveStoreProducts(products);
   }, [products]);
 
+  useEffect(() => {
+    const syncProducts = () => {
+      setProducts(storageHelper.getStoreProducts());
+    };
+    window.addEventListener('glowup-data-restored', syncProducts);
+    window.addEventListener('storage', syncProducts);
+    return () => {
+      window.removeEventListener('glowup-data-restored', syncProducts);
+      window.removeEventListener('storage', syncProducts);
+    };
+  }, []);
+
   const handleAddProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!videoUrl.trim() || !productName.trim()) return;

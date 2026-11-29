@@ -1,0 +1,321 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and sync metadata isolated per owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified owner email address (private PII)."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of the owner."
+        },
+        "lastSyncDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the last synced phone/device."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["ownerId", "email", "lastSyncDeviceId", "createdAt", "updatedAt"]
+    },
+    "UserAppState": {
+      "title": "UserAppState",
+      "description": "Synchronized core Glow-Up state across devices (checklist, cura, water, notes, links, streak, start dates).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "number"
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAtMs": {
+          "type": "number"
+        },
+        "waterLog": {
+          "type": "object"
+        },
+        "checklistItems": {
+          "type": "array"
+        },
+        "habitHistory": {
+          "type": "object"
+        },
+        "medsHistory": {
+          "type": "object"
+        },
+        "checklistRoutineStart": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ryabStartDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ordineStartDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "streak": {
+          "type": "number"
+        },
+        "userNotes": {
+          "type": "array"
+        },
+        "mediaLinks": {
+          "type": "array"
+        },
+        "storeProducts": {
+          "type": "array"
+        },
+        "progressPhotos": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "schemaVersion",
+        "deviceId",
+        "updatedAtMs",
+        "waterLog",
+        "checklistItems",
+        "habitHistory",
+        "medsHistory",
+        "checklistRoutineStart",
+        "ryabStartDate",
+        "ordineStartDate",
+        "streak",
+        "userNotes",
+        "mediaLinks",
+        "storeProducts",
+        "progressPhotos",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PostureSlot": {
+      "title": "PostureSlot",
+      "description": "Individual posture comparison photo slot or metadata stored separately to stay well below 1MB.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotId": {
+          "type": "string",
+          "enum": ["meta", "normalPhotoUrl", "normalPhotoUrl2", "goodPhotoUrl", "goodPhotoUrl2"]
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 850000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "updatedAtStr": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "slotId", "value", "notes", "updatedAtStr", "createdAt", "updatedAt"]
+    },
+    "ShavingSessionDoc": {
+      "title": "ShavingSessionDoc",
+      "description": "Shaving photo session metadata with references to photo documents.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "dayLabel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dateStr": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "timeStr": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "photos": {
+          "type": "object"
+        },
+        "extraShots": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "createdAtIso",
+        "updatedAtIso",
+        "dayLabel",
+        "dateStr",
+        "timeStr",
+        "title",
+        "notes",
+        "photos",
+        "extraShots",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShavingPhotoDoc": {
+      "title": "ShavingPhotoDoc",
+      "description": "Individual compressed shaving photo stored separately from session metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "photoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 850000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "photoId", "sessionId", "dataUrl", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile document per verified user."
+    },
+    "/users/{userId}/appState/{stateId}": {
+      "schema": { "$ref": "#/entities/UserAppState" },
+      "description": "Main synchronized application state document (stateId == 'main')."
+    },
+    "/users/{userId}/postureSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/PostureSlot" },
+      "description": "Posture comparison photo slots and notes."
+    },
+    "/users/{userId}/shavingSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ShavingSessionDoc" },
+      "description": "Shaving tracker sessions synced across devices."
+    },
+    "/users/{userId}/shavingPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/ShavingPhotoDoc" },
+      "description": "Individual shaving photos referenced by shavingSessions."
+    }
+  }
+}

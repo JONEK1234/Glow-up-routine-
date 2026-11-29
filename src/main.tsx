@@ -8,3 +8,15 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+const isProd = Boolean(
+  (import.meta as unknown as { env?: { PROD?: boolean } }).env?.PROD
+);
+
+if (isProd && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Ignore registration failure in restricted iframe environments
+    });
+  });
+}

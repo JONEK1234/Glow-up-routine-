@@ -1,5 +1,6 @@
 import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap } from '../types';
 import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
+import { notifyLocalStorageKeyChanged } from './cloudSync';
 
 const STORAGE_KEYS = {
   WATER: 'glowup_water_log_v1',
@@ -151,6 +152,7 @@ export const storageHelper = {
   saveWaterLog: (log: WaterLog) => {
     try {
       localStorage.setItem(STORAGE_KEYS.WATER, JSON.stringify(log));
+      notifyLocalStorageKeyChanged('WATER', STORAGE_KEYS.WATER);
     } catch (e) {}
   },
 
@@ -210,6 +212,7 @@ export const storageHelper = {
       const today = getTodayLocalIso();
       localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(items));
       localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);
+      notifyLocalStorageKeyChanged('CHECKLIST', STORAGE_KEYS.CHECKLIST);
     } catch (e) {}
   },
 
@@ -228,6 +231,7 @@ export const storageHelper = {
   saveHabitHistory: (history: HabitHistoryMap) => {
     try {
       localStorage.setItem(STORAGE_KEYS.HABIT_HISTORY, JSON.stringify(history));
+      notifyLocalStorageKeyChanged('HABIT_HISTORY', STORAGE_KEYS.HABIT_HISTORY);
     } catch (e) {}
   },
 
@@ -243,6 +247,7 @@ export const storageHelper = {
     try {
       if (/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
         localStorage.setItem(STORAGE_KEYS.CHECKLIST_ROUTINE_START, dateIso);
+        notifyLocalStorageKeyChanged('CHECKLIST_ROUTINE_START', STORAGE_KEYS.CHECKLIST_ROUTINE_START);
       }
     } catch (e) {}
   },
@@ -262,6 +267,7 @@ export const storageHelper = {
   saveMedsHistory: (history: Record<string, Record<string, boolean | string>>) => {
     try {
       localStorage.setItem(STORAGE_KEYS.MEDS_HISTORY, JSON.stringify(history));
+      notifyLocalStorageKeyChanged('MEDS_HISTORY', STORAGE_KEYS.MEDS_HISTORY);
     } catch (e) {}
   },
 
@@ -277,6 +283,7 @@ export const storageHelper = {
     try {
       if (/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
         localStorage.setItem(STORAGE_KEYS.RYAB_START_DATE, dateIso);
+        notifyLocalStorageKeyChanged('RYAB_START_DATE', STORAGE_KEYS.RYAB_START_DATE);
       }
     } catch (e) {}
   },
@@ -292,6 +299,7 @@ export const storageHelper = {
   saveProgressPhotos: (photos: ProgressPhoto[]) => {
     try {
       localStorage.setItem(STORAGE_KEYS.PROGRESS_PHOTOS, JSON.stringify(photos));
+      notifyLocalStorageKeyChanged('PROGRESS_PHOTOS', STORAGE_KEYS.PROGRESS_PHOTOS);
     } catch (e) {}
   },
 
@@ -306,6 +314,7 @@ export const storageHelper = {
   saveMediaLinks: (links: MediaLink[]) => {
     try {
       localStorage.setItem(STORAGE_KEYS.MEDIA_LINKS, JSON.stringify(links));
+      notifyLocalStorageKeyChanged('MEDIA_LINKS', STORAGE_KEYS.MEDIA_LINKS);
     } catch (e) {}
   },
 
@@ -320,6 +329,7 @@ export const storageHelper = {
   saveStoreProducts: (products: StoreProductVideo[]) => {
     try {
       localStorage.setItem(STORAGE_KEYS.STORE_PRODUCTS, JSON.stringify(products));
+      notifyLocalStorageKeyChanged('STORE_PRODUCTS', STORAGE_KEYS.STORE_PRODUCTS);
     } catch (e) {}
   },
 
@@ -334,6 +344,7 @@ export const storageHelper = {
   saveStreak: (streak: number) => {
     try {
       localStorage.setItem(STORAGE_KEYS.STREAK, streak.toString());
+      notifyLocalStorageKeyChanged('STREAK', STORAGE_KEYS.STREAK);
     } catch (e) {}
   },
 
@@ -352,6 +363,7 @@ export const storageHelper = {
       } else {
         localStorage.removeItem(STORAGE_KEYS.ORDINE_START_DATE);
       }
+      notifyLocalStorageKeyChanged('ORDINE_START_DATE', STORAGE_KEYS.ORDINE_START_DATE);
     } catch (e) {}
   },
 
@@ -366,6 +378,7 @@ export const storageHelper = {
   saveUserNotes: (notes: UserNote[]) => {
     try {
       localStorage.setItem(STORAGE_KEYS.USER_NOTES, JSON.stringify(notes));
+      notifyLocalStorageKeyChanged('USER_NOTES', STORAGE_KEYS.USER_NOTES);
     } catch (e) {}
   },
 
@@ -386,6 +399,7 @@ export const storageHelper = {
   savePostureComparison: (data: PostureComparisonData) => {
     try {
       localStorage.setItem(STORAGE_KEYS.POSTURE_COMPARISON, JSON.stringify(data));
+      notifyLocalStorageKeyChanged('POSTURE_COMPARISON', STORAGE_KEYS.POSTURE_COMPARISON);
     } catch (e) {}
   }
 };

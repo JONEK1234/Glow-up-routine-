@@ -167,6 +167,18 @@ export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ on
     scrollToTop();
   }, []);
 
+  React.useEffect(() => {
+    const syncPosture = () => {
+      setComparisonData(storageHelper.getPostureComparison());
+    };
+    window.addEventListener('glowup-data-restored', syncPosture);
+    window.addEventListener('storage', syncPosture);
+    return () => {
+      window.removeEventListener('glowup-data-restored', syncPosture);
+      window.removeEventListener('storage', syncPosture);
+    };
+  }, []);
+
   const handleTogglePostureOverlay = () => {
     setOverlayActiveState(prev => (prev === 'normal' ? 'good' : 'normal'));
     setOverlaySwapCount(c => c + 1);

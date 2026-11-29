@@ -1,0 +1,281 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Global Safety Net (Default Deny)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && isShortId(data.lastSyncDeviceId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWaterLog(wl) {
+      return wl is map
+        && wl.keys().hasAll(['currentLiters', 'targetLiters', 'history'])
+        && wl.keys().hasOnly(['currentLiters', 'targetLiters', 'history'])
+        && wl.currentLiters is number && wl.currentLiters >= 0 && wl.currentLiters <= 20
+        && wl.targetLiters is number && wl.targetLiters >= 0.5 && wl.targetLiters <= 20
+        && wl.history is list && wl.history.size() <= 50
+        && (wl.history.size() == 0 || wl.history[0] is map);
+    }
+
+    function isValidUserAppState(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'schemaVersion', 'deviceId', 'updatedAtMs',
+          'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
+          'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
+          'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'schemaVersion', 'deviceId', 'updatedAtMs',
+          'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
+          'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
+          'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.schemaVersion is number && data.schemaVersion == 1
+        && isShortId(data.deviceId)
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && isValidWaterLog(data.waterLog)
+        && data.checklistItems is list && data.checklistItems.size() <= 100
+        && (data.checklistItems.size() == 0 || data.checklistItems[0] is map)
+        && data.habitHistory is map && data.habitHistory.size() <= 3660
+        && data.medsHistory is map && data.medsHistory.size() <= 3660
+        && isIsoDate(data.checklistRoutineStart)
+        && isIsoDate(data.ryabStartDate)
+        && data.ordineStartDate is string && data.ordineStartDate.size() <= 10
+        && (data.ordineStartDate == '' || isIsoDate(data.ordineStartDate))
+        && data.streak is number && data.streak >= 0 && data.streak <= 36500
+        && data.userNotes is list && data.userNotes.size() <= 500
+        && (data.userNotes.size() == 0 || data.userNotes[0] is map)
+        && data.mediaLinks is list && data.mediaLinks.size() <= 200
+        && (data.mediaLinks.size() == 0 || data.mediaLinks[0] is map)
+        && data.storeProducts is list && data.storeProducts.size() <= 100
+        && (data.storeProducts.size() == 0 || data.storeProducts[0] is map)
+        && data.progressPhotos is list && data.progressPhotos.size() <= 100
+        && (data.progressPhotos.size() == 0 || data.progressPhotos[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPostureSlot(data, userId, slotId) {
+      return data.keys().hasAll(['ownerId', 'slotId', 'value', 'notes', 'updatedAtStr', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'slotId', 'value', 'notes', 'updatedAtStr', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.slotId is string && data.slotId.size() <= 64 && data.slotId == slotId
+        && data.slotId in ['meta', 'normalPhotoUrl', 'normalPhotoUrl2', 'goodPhotoUrl', 'goodPhotoUrl2']
+        && data.value is string && data.value.size() <= 850000
+        && data.notes is string && data.notes.size() <= 5000
+        && data.updatedAtStr is string && data.updatedAtStr.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShavingSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'createdAtIso', 'updatedAtIso',
+          'dayLabel', 'dateStr', 'timeStr', 'title', 'notes',
+          'photos', 'extraShots', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'createdAtIso', 'updatedAtIso',
+          'dayLabel', 'dateStr', 'timeStr', 'title', 'notes',
+          'photos', 'extraShots', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && isValidId(data.id) && data.id == sessionId
+        && data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 64
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 1 && data.updatedAtIso.size() <= 64
+        && data.dayLabel is string && data.dayLabel.size() <= 32
+        && data.dateStr is string && data.dateStr.size() <= 32
+        && data.timeStr is string && data.timeStr.size() <= 32
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.notes is string && data.notes.size() <= 10000
+        && data.photos is map
+        && data.photos.keys().hasAll(['left', 'front', 'right'])
+        && data.photos.keys().hasOnly(['left', 'front', 'right'])
+        && data.photos.left is map && data.photos.front is map && data.photos.right is map
+        && data.extraShots is list && data.extraShots.size() <= 30
+        && (data.extraShots.size() == 0 || data.extraShots[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShavingPhoto(data, userId, photoId) {
+      return data.keys().hasAll(['ownerId', 'photoId', 'sessionId', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'photoId', 'sessionId', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && isValidId(data.photoId) && data.photoId == photoId
+        && isValidId(data.sessionId)
+        && data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 850000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks (Isolated per Owner)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'lastSyncDeviceId', 'updatedAt']);
+      allow delete: if false;
+
+      match /appState/{stateId} {
+        allow get: if isValidId(userId) && isValidId(stateId) && stateId == 'main' && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(stateId)
+          && stateId == 'main'
+          && isOwner(userId)
+          && isValidUserAppState(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(stateId)
+          && stateId == 'main'
+          && isOwner(userId)
+          && isValidUserAppState(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceId', 'updatedAtMs',
+            'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
+            'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
+            'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+            'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /postureSlots/{slotId} {
+        allow get: if isValidId(userId) && isValidId(slotId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(slotId)
+          && isOwner(userId)
+          && isValidPostureSlot(incoming(), userId, slotId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(slotId)
+          && isOwner(userId)
+          && isValidPostureSlot(incoming(), userId, slotId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().slotId == existing().slotId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['value', 'notes', 'updatedAtStr', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(slotId) && isOwner(userId);
+      }
+
+      match /shavingSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidShavingSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidShavingSession(incoming(), userId, sessionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'updatedAtIso', 'dayLabel', 'dateStr', 'timeStr', 'title', 'notes',
+            'photos', 'extraShots', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+
+      match /shavingPhotos/{photoId} {
+        allow get: if isValidId(userId) && isValidId(photoId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(photoId)
+          && isOwner(userId)
+          && isValidShavingPhoto(incoming(), userId, photoId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(photoId)
+          && isOwner(userId)
+          && isValidShavingPhoto(incoming(), userId, photoId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().photoId == existing().photoId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sessionId', 'dataUrl', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(photoId) && isOwner(userId);
+      }
+    }
+  }
+}

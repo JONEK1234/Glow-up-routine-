@@ -183,6 +183,22 @@ export const ShavingPhotoTrackerSection: React.FC = () => {
     };
   }, []);
 
+  // Ricarica sessioni quando arrivano aggiornamenti dal cloud
+  useEffect(() => {
+    const reloadSessions = async () => {
+      try {
+        const loaded = await shavingPhotoDb.getAllSessions();
+        setSessions(loaded);
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('glowup-data-restored', reloadSessions);
+    return () => {
+      window.removeEventListener('glowup-data-restored', reloadSessions);
+    };
+  }, []);
+
   // Auto-lampeggio Prima/Dopo
   useEffect(() => {
     if (!isAutoBlinking) return;

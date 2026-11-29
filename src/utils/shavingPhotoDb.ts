@@ -6,6 +6,11 @@ import {
   ShavingPhotoSlot,
   ShavingSession
 } from '../types';
+import {
+  deleteShavingSessionFromFirestore,
+  isApplyingRemoteUpdate,
+  pushShavingSessionToFirestore
+} from './cloudSync';
 
 const DB_NAME = 'glowup_shaving_tracker_db';
 const DB_VERSION = 1;
@@ -231,24 +236,30 @@ export const shavingPhotoDb = {
 
   async saveSession(session: ShavingSession): Promise<void> {
     const db = await openDatabase();
-    return new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       store.put(session);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('Errore salvataggio sessione'));
     });
+    if (!isApplyingRemoteUpdate()) {
+      void pushShavingSessionToFirestore(session);
+    }
   },
 
   async deleteSession(id: string): Promise<void> {
     const db = await openDatabase();
-    return new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       store.delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('Errore eliminazione sessione'));
     });
+    if (!isApplyingRemoteUpdate()) {
+      void deleteShavingSessionFromFirestore(id);
+    }
   },
 
   async importSessions(incoming: ShavingSession[]): Promise<{ added: number; updated: number; total: number }> {
@@ -275,6 +286,12 @@ export const shavingPhotoDb = {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('Errore importazione sessioni'));
     });
+
+    if (!isApplyingRemoteUpdate()) {
+      for (const session of incoming) {
+        void pushShavingSessionToFirestore(session);
+      }
+    }
 
     const finalList = await this.getAllSessions();
     return { added, updated, total: finalList.length };

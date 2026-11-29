@@ -215,6 +215,19 @@ export const NoteTab: React.FC = () => {
     scrollToTop();
   }, [activeView]);
 
+  // Sync user notes when remote cloud sync or backup restore arrives
+  useEffect(() => {
+    const syncNotes = () => {
+      setUserNotes(storageHelper.getUserNotes());
+    };
+    window.addEventListener('glowup-data-restored', syncNotes);
+    window.addEventListener('storage', syncNotes);
+    return () => {
+      window.removeEventListener('glowup-data-restored', syncNotes);
+      window.removeEventListener('storage', syncNotes);
+    };
+  }, []);
+
   // Quick swap handler for overlay comparison
   const handleToggleFace = () => {
     setActiveFaceIndex(prev => (prev + 1) % FACE_PHOTOS.length);
