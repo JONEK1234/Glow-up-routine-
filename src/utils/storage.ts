@@ -25,6 +25,7 @@ export const INITIAL_CHECKLIST: ChecklistItem[] = [
   { id: 'h_routine', title: 'Routine Mewing', subtitle: 'Postura lingua, deglutizione & abitudini', category: 'routine', completed: false },
   { id: 'h_skincare', title: 'Skincare', subtitle: 'Cura viso mattina e sera', category: 'skincare', completed: false },
   { id: 'h_lymph', title: 'Massaggio linfatico', subtitle: 'Drenaggio e definizione viso', category: 'face', completed: false },
+  { id: 'h_posture_stretch', title: 'Postura + Stretching', subtitle: 'Allineamento cervicale, chin tucks & mobilità', category: 'posture', completed: false },
   { id: 'h_steps', title: '10.000 passi al giorno', subtitle: 'Movimento e ricomposizione', category: 'steps', completed: false },
   { id: 'h_diet', title: 'Alimentazione corretta', subtitle: 'Piano alimentare e deficit pulito', category: 'diet', completed: false },
   {
@@ -168,7 +169,7 @@ export const storageHelper = {
       if (data) {
         const loadedItems: ChecklistItem[] = JSON.parse(data);
         if (Array.isArray(loadedItems) && loadedItems.length > 0) {
-          const synced = loadedItems.map((item) => {
+          const synced: ChecklistItem[] = loadedItems.map((item): ChecklistItem => {
             const isDone =
               savedDate === today
                 ? Boolean(todayRecord[item.id] ?? item.completed)
@@ -187,6 +188,28 @@ export const storageHelper = {
               timeCompleted: savedDate === today && isDone ? item.timeCompleted : undefined
             };
           });
+
+          if (!synced.some((item) => item.id === 'h_posture_stretch')) {
+            const postureHabit: ChecklistItem = {
+              id: 'h_posture_stretch',
+              title: 'Postura + Stretching',
+              subtitle: 'Allineamento cervicale, chin tucks & mobilità',
+              category: 'posture',
+              completed: Boolean(todayRecord['h_posture_stretch'])
+            };
+            const lymphIndex = synced.findIndex((item) => item.id === 'h_lymph');
+            if (lymphIndex !== -1) {
+              synced.splice(lymphIndex + 1, 0, postureHabit);
+            } else {
+              const stepsIndex = synced.findIndex((item) => item.id === 'h_steps');
+              if (stepsIndex !== -1) {
+                synced.splice(stepsIndex, 0, postureHabit);
+              } else {
+                synced.push(postureHabit);
+              }
+            }
+          }
+
           if (savedDate !== today) {
             localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);
             localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(synced));

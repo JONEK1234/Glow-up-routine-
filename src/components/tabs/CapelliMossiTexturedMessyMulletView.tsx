@@ -31,6 +31,7 @@ interface CapelliMossiTexturedMessyMulletViewProps {
 
 type MulletTabId =
   | 'tutte'
+  | 'protocollo_base_testato'
   | 'piano_azione_finale'
   | 'fisica_spessore'
   | 'crescita_buchi'
@@ -42,8 +43,9 @@ type MulletTabId =
   | 'video_ispirazione';
 
 const TAB_CONFIG: { id: MulletTabId; label: string }[] = [
-  { id: 'tutte', label: 'Tutte (9)' },
-  { id: 'piano_azione_finale', label: '★ Piano d\'Azione Finale' },
+  { id: 'tutte', label: 'Tutte (10)' },
+  { id: 'protocollo_base_testato', label: '★ Protocollo Base Testato' },
+  { id: 'piano_azione_finale', label: 'Piano d\'Azione Finale' },
   { id: 'fisica_spessore', label: '1. Spessore & Dieta' },
   { id: 'crescita_buchi', label: '2. Crescita & Buchi' },
   { id: 'taglio_barbiere', label: '3. Barbiere & Taglio' },
@@ -176,7 +178,20 @@ export const CapelliMossiTexturedMessyMulletView: React.FC<
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Tutte (9)</span>
+            <span>Tutte (10)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectTab('protocollo_base_testato')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeTab === 'protocollo_base_testato'
+                ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-black shadow-md shadow-emerald-400/30'
+                : 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30 border border-emerald-400/50'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>★ Protocollo Base Testato</span>
           </button>
 
           <button
@@ -189,7 +204,7 @@ export const CapelliMossiTexturedMessyMulletView: React.FC<
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>★ Piano d&apos;Azione Finale</span>
+            <span>Piano d&apos;Azione Finale</span>
           </button>
 
           <button
@@ -299,6 +314,66 @@ export const CapelliMossiTexturedMessyMulletView: React.FC<
       </div>
 
       <div ref={contentRef} className="space-y-6 scroll-mt-16">
+        {/* ================================================================= */}
+        {/* ★ PROTOCOLLO BASE TESTATO & FUNZIONANTE (BALSAMO CON RISCIACQUO)   */}
+        {/* ================================================================= */}
+        {(activeTab === 'tutte' || activeTab === 'protocollo_base_testato') && (
+          <section className="space-y-3">
+            <div className="flex items-center space-x-2.5 pl-1 border-b border-emerald-400/30 pb-2">
+              <span className="p-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+              </span>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">
+                  ★ Base Verificata Che Funziona Senza Impazzire
+                </span>
+                <h2 className="text-base sm:text-lg font-black text-white">
+                  Routine Capelli — Protocollo Base (Testato e Funzionante)
+                </h2>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 rounded-3xl glass-card border-2 border-emerald-400/55 space-y-3.5 bg-gradient-to-br from-emerald-950/35 via-black/90 to-teal-950/25 text-xs text-gray-200 leading-relaxed shadow-[0_0_25px_rgba(16,185,129,0.16)]">
+              <p className="text-[11px] text-emerald-200 font-semibold">
+                Hai trovato la quadra semplice che ti dà ottimo volume e tenuta già come base (pronta anche per quando andrai dal barbiere a rifinire il taglio):
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                <div className="p-3.5 rounded-2xl bg-black/60 border border-emerald-500/35 space-y-1">
+                  <strong className="text-emerald-300 uppercase block">1. Lavaggio &amp; Balsamo (In Doccia)</strong>
+                  <p className="text-gray-200">
+                    Shampoo + <strong>balsamo con risciacquo</strong> (lascia i capelli puliti, morbidi e leggeri, senza appesantirli).
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-black/60 border border-cyan-500/35 space-y-1.5">
+                  <strong className="text-cyan-300 uppercase block">2. Preparazione Base (Prima del Phon)</strong>
+                  <ul className="list-disc pl-4 space-y-1 text-gray-200">
+                    <li>Tampona leggermente con l&apos;asciugamano senza sfregare.</li>
+                    <li>Passa le <strong>mani a rastrello portando i capelli tutti in avanti</strong> per unire i &quot;fili&quot; sottili in ciocche piene ed evitare buchi.</li>
+                    <li>Solleva leggermente le radici con i polpastrelli e sistema le ciocche dove devono cadere.</li>
+                  </ul>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-black/60 border border-teal-500/35 space-y-1.5">
+                  <strong className="text-teal-300 uppercase block">3. Asciugatura con Diffusore</strong>
+                  <ul className="list-disc pl-4 space-y-1 text-gray-200">
+                    <li><strong>Sopra e lati:</strong> appoggia leggermente il diffusore con piccoli movimenti circolari per dare corpo e volume senza gonfiare a dismisura.</li>
+                    <li><strong>Davanti (frangia):</strong> tieni il diffusore più distante, bilanciando piccoli movimenti circolari verso l&apos;alto (per non farla appiattire) e aria verso il basso (per mantenere il mosso uniforme ed evitare punte strane).</li>
+                  </ul>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-black/60 border border-amber-500/35 space-y-1">
+                  <strong className="text-amber-300 uppercase block">4. Chiusura (Opzionale)</strong>
+                  <p className="text-gray-200">
+                    Già così la base ha ottimo volume e tenuta; se serve extra definizione, controllo o volume aggiuntivo, chiudi a capello asciutto con una <strong>micro-punta di cera scaldata tra le mani</strong>.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* ================================================================= */}
         {/* ★ PIANO D'AZIONE FINALE + TUTTE LE VARIE COSE (SCIENZA & BUCHINI) */}
         {/* ================================================================= */}
@@ -1380,7 +1455,7 @@ export const CapelliMossiTexturedMessyMulletView: React.FC<
               onClick={() => handleSelectTab('tutte')}
               className="py-2 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
-              Vedi Tutti i 9 Punti
+              Vedi Tutti i 10 Punti
             </button>
             {nextTab && (
               <button

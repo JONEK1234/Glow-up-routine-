@@ -55,6 +55,15 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     text: 'Tranquillità pace interiore smarrito paranoie ansia versione migliore organizzazione asse HPA cortisolo aldosterone ritenzione idrica acne salicilico SPF acqua 2.5 3 litri senza fissazione sodio 10000 passi messy wavy dimagrire asimmetria.'
   },
   {
+    id: 'bussola_piano_quotidiano',
+    viewId: 'bussola_mente',
+    sectionTitle: 'La Mia Bussola: Tranquillità & Versione Migliore',
+    sectionBadgeColor: 'emerald',
+    subTabId: 'piano_quotidiano',
+    subTitle: 'Piano Generale Unico Quotidiano (Collo, Palestra, Capelli & Regole fino a Giugno)',
+    text: 'Piano generale unico quotidiano leggere ogni giorno cosa faccio oggi obiettivo giugno deficit sostenibile proteine alte 10000 passi palestra neck curl isometrie 4 direzioni chin tucks lingua palato respirazione nasale masticazione molari entrambi lati mappa muscoli clavicole deltoide trapezio dorso core braccia capelli balsamo con risciacquo mani a rastrello diffusore micro punta cera fame acqua massaggio linfatico ghiaccio bilancio settimanale.'
+  },
+  {
     id: 'studia_oggi_19nov',
     viewId: 'studia_oggi',
     sectionTitle: 'Da Studiare Oggi (19 Nov)',
@@ -81,6 +90,15 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     sectionBadgeColor: 'cyan',
     subTitle: 'Pinch Test (1,75 m / 73 kg), Taglio Corto, Alfa-2/Beta-2 & Lato Sinistro Fino vs Destro',
     text: 'Test del pizzico pinch test grasso sottocutaneo acqua extracellulare glicogeno 3 grammi guancia bassa sottomento addome basso recettori adrenergici alfa 2 beta 2 cAMP HSL lipasi 1.75 m 73 kg taglio corto low fade illusione ottica visual framing Delboeuf cornice faccia fine 1600 kcal 115 120 g proteine mTORC1 TEF 10000 passi NEAT beta ossidazione zero cortisolo sleeper build giugno 16 anni elastina collagene GH IGF-1 lato sinistro fino più definito vs lato destro cuscino adiposo meno definito svuotare grasso.'
+  },
+  {
+    id: 'asimmetria_grasso_fame_leggi_giugno',
+    viewId: 'asimmetria_grasso_viso',
+    sectionTitle: 'La mia asimmetria • Grasso & Taglio',
+    sectionBadgeColor: 'cyan',
+    subTabId: 'fame_leggi_giugno',
+    subTitle: '6. Fame Sostenibile, Verità su Acqua/Massaggio/Ghiaccio & Leggi Biologiche fino a Giugno',
+    text: 'Fame sostenibile sbranare tutto abbuffate deficit troppo tirato vitello pesce proteine alte acqua ritenzione massaggio linfatico delicato ghiaccio cubetto avvolto vasocostrizione temporanea non scioglie grasso leggi biologiche bilancio settimanale bilancia 1 2 kg glicogeno adattamento metabolico sonno stress sazietà fibre costanza 85 90 mantenimento nessun segreto mancante viso.'
   },
   {
     id: 'asimmetria_ortodonzia',
@@ -136,6 +154,15 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     sectionBadgeColor: 'amber',
     subTitle: 'Retroposizione del Capo (Chin Tuck) & 3 Tecniche Scoperte',
     text: 'Chin tuck retroposizione capo nuca dritta mento rientrato petto aperto spalle indietro memoria muscolare assetto corporeo banco scuola presenza corpo apertura toracica lato a favore.'
+  },
+  {
+    id: 'postura_occhi_muscoli_collo',
+    viewId: 'postura_occhi',
+    sectionTitle: 'Mento, postura e occhi',
+    sectionBadgeColor: 'amber',
+    subTabId: 'muscoli_collo',
+    subTitle: 'Capitolo 6: Collo (3 Serie + Isometrie 4 Direzioni), Parte Inconscia & Masticazione sui Molari',
+    text: 'Muscoli viso collo 3 serie 12 15 neck curl supino neck curl laterali sternocleidomastoideo SCM estensioni collo prono chin tucks 2 3 secondi pugno sotto mento bacio destra sinistra masticazione all aria a vuoto isometrie collo contro mano 4 direzioni avanti dietro destra sinistra 8 12 secondi rotazioni veloci da evitare parte inconscia lingua palato respirazione nasale check spalle testa molari leva meccanica ATM entrambi i lati dolore orecchio click.'
   },
 
   // =========================================================================
@@ -337,6 +364,15 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
   // =========================================================================
   // 6B. CAPELLI MOSSI TEXTURED MESSY MULLET
   // =========================================================================
+  {
+    id: 'mullet_protocollo_base_testato',
+    viewId: 'capelli_mullet',
+    sectionTitle: 'Capelli mossi Textured Messy Mullet',
+    sectionBadgeColor: 'teal',
+    subTabId: 'protocollo_base_testato',
+    subTitle: '★ Protocollo Base Testato e Funzionante (Balsamo con Risciacquo & Mani a Rastrello)',
+    text: 'Protocollo base testato funzionante shampoo balsamo con risciacquo puliti morbidi leggeri tamponare senza sfregare mani a rastrello tutti in avanti unire fili sottili ciocche piene evitare buchi sollevare radici polpastrelli diffusore sopra lati movimenti circolari davanti frangia più distante alto basso micro punta cera opzionale capello asciutto barbiere.'
+  },
   {
     id: 'mullet_piano_azione_finale',
     viewId: 'capelli_mullet',
@@ -555,6 +591,15 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     subTabId: 'ricomposizione_passi_guida',
     subTitle: '17# Info: Pesi vs Deficit (1–2 RIR), Confronto Altri Ragazzi & 10.000 Passi Tutti i Giorni',
     text: 'Ricomposizione corporea viso addome pesi servono perdere grasso deficit calorico cedimento assoluto 1 2 ripetizioni margine RIR sleeper build altri ragazzi pesi più alti anzianità leve esecuzione ROM 10000 passi lunedì mercoledì venerdì tapis roulant giorni off martedì giovedì sabato domenica NEAT stretching postura dimagrimento localizzato 4 pilastri acqua sonno proteine.'
+  },
+  {
+    id: 'palestra_mappa_muscoli',
+    viewId: 'palestra_grasso',
+    sectionTitle: 'Palestra e organizzazione per perdere grasso',
+    sectionBadgeColor: 'orange',
+    subTabId: 'mappa_muscoli',
+    subTitle: '18# Info: Piano Attuale + Futuro & Mappa Completa Muscoli (Clavicole, Trapezio, Collo, V-Taper, Braccia)',
+    text: 'Scheda invariata 5 7 minuti tapis roulant progressivo serie avvicinamento tecnica camminata finale stretching mobilità clavicole ossa deltoide laterale cavi manubri deltoide posteriore reverse pec deck face pull alzate 90 pettorale alto panca inclinata 30 45 croci dal basso trapezio superiore scrollate shrugs trapezio medio inferiore romboidi pulley presa larga chest supported row collo SCM estensioni dorso gran dorsale V taper lat machine trazioni pullover core cable crunch leg raise pallof press tricipiti push down overhead bicipiti brachiale hammer curl panca inclinata.'
   },
 
   // =========================================================================

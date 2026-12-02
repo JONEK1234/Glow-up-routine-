@@ -11,9 +11,11 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   Unsubscribe
 } from 'firebase/firestore';
 import {
@@ -397,9 +399,34 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
         window.localStorage.setItem(APP_DATA_STORAGE_KEYS.WATER, JSON.stringify(data.waterLog));
       }
       if (Array.isArray(data.checklistItems) && data.checklistItems.length > 0) {
+        const syncedItems = [...data.checklistItems];
+        if (!syncedItems.some((item: ChecklistItem) => item && item.id === 'h_posture_stretch')) {
+          const todayRecord =
+            data.habitHistory && typeof data.habitHistory === 'object'
+              ? data.habitHistory[getTodayLocalIso()] || {}
+              : {};
+          const postureHabit: ChecklistItem = {
+            id: 'h_posture_stretch',
+            title: 'Postura + Stretching',
+            subtitle: 'Allineamento cervicale, chin tucks & mobilità',
+            category: 'posture',
+            completed: Boolean(todayRecord['h_posture_stretch'])
+          };
+          const lymphIdx = syncedItems.findIndex((item: ChecklistItem) => item && item.id === 'h_lymph');
+          if (lymphIdx !== -1) {
+            syncedItems.splice(lymphIdx + 1, 0, postureHabit);
+          } else {
+            const stepsIdx = syncedItems.findIndex((item: ChecklistItem) => item && item.id === 'h_steps');
+            if (stepsIdx !== -1) {
+              syncedItems.splice(stepsIdx, 0, postureHabit);
+            } else {
+              syncedItems.push(postureHabit);
+            }
+          }
+        }
         window.localStorage.setItem(
           APP_DATA_STORAGE_KEYS.CHECKLIST,
-          JSON.stringify(data.checklistItems)
+          JSON.stringify(syncedItems)
         );
         window.localStorage.setItem(APP_DATA_STORAGE_KEYS.CHECKLIST_DATE, getTodayLocalIso());
       }
@@ -509,6 +536,18 @@ async function ensureUserProfileDoc(user: User) {
   }
 }
 
+async function safeDocExists(ref: ReturnType<typeof doc>): Promise<boolean> {
+  try {
+    const snap = await getDoc(ref);
+    return snap.exists();
+  } catch (err) {
+    if (err instanceof Error && err.message.toLowerCase().includes('offline')) {
+      return false;
+    }
+    throw err;
+  }
+}
+
 async function pushAppStateToFirestore() {
   const user = currentUser;
   if (!user || !user.emailVerified) return;
@@ -523,7 +562,13 @@ async function pushAppStateToFirestore() {
   });
 
   try {
-    if (!appStateDocKnownExists) {
+    let existsRemotely = appStateDocKnownExists;
+    if (!existsRemotely) {
+      existsRemotely = await safeDocExists(ref);
+      appStateDocKnownExists = existsRemotely;
+    }
+
+    if (!existsRemotely) {
       await setDoc(ref, {
         ...fields,
         createdAt: serverTimestamp(),
@@ -531,36 +576,23 @@ async function pushAppStateToFirestore() {
       });
       appStateDocKnownExists = true;
     } else {
-      try {
-        await updateDoc(ref, {
-          deviceId: fields.deviceId,
-          updatedAtMs: fields.updatedAtMs,
-          waterLog: fields.waterLog,
-          checklistItems: fields.checklistItems,
-          habitHistory: fields.habitHistory,
-          medsHistory: fields.medsHistory,
-          checklistRoutineStart: fields.checklistRoutineStart,
-          ryabStartDate: fields.ryabStartDate,
-          ordineStartDate: fields.ordineStartDate,
-          streak: fields.streak,
-          userNotes: fields.userNotes,
-          mediaLinks: fields.mediaLinks,
-          storeProducts: fields.storeProducts,
-          progressPhotos: fields.progressPhotos,
-          updatedAt: serverTimestamp()
-        });
-      } catch (err: any) {
-        if (err?.code === 'not-found') {
-          await setDoc(ref, {
-            ...fields,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          });
-          appStateDocKnownExists = true;
-        } else {
-          throw err;
-        }
-      }
+      await updateDoc(ref, {
+        deviceId: fields.deviceId,
+        updatedAtMs: fields.updatedAtMs,
+        waterLog: fields.waterLog,
+        checklistItems: fields.checklistItems,
+        habitHistory: fields.habitHistory,
+        medsHistory: fields.medsHistory,
+        checklistRoutineStart: fields.checklistRoutineStart,
+        ryabStartDate: fields.ryabStartDate,
+        ordineStartDate: fields.ordineStartDate,
+        streak: fields.streak,
+        userNotes: fields.userNotes,
+        mediaLinks: fields.mediaLinks,
+        storeProducts: fields.storeProducts,
+        progressPhotos: fields.progressPhotos,
+        updatedAt: serverTimestamp()
+      });
     }
 
     emitSyncStatus({
@@ -597,9 +629,12 @@ async function pushPostureToFirestore() {
       notes: String(posture.notes || '').slice(0, 5000),
       updatedAtStr: String(posture.updatedAt || '').slice(0, 64)
     };
-    if (!knownPostureExistingSlots.has('meta')) {
+    let metaExists = knownPostureExistingSlots.has('meta');
+    if (!metaExists) {
+      metaExists = await safeDocExists(metaRef);
+    }
+    if (!metaExists) {
       await setDoc(metaRef, { ...metaPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-      knownPostureExistingSlots.add('meta');
     } else {
       await updateDoc(metaRef, {
         value: metaPayload.value,
@@ -608,21 +643,9 @@ async function pushPostureToFirestore() {
         updatedAt: serverTimestamp()
       });
     }
-  } catch (error: any) {
-    if (error?.code === 'not-found') {
-      await setDoc(metaRef, {
-        ownerId: user.uid,
-        slotId: 'meta',
-        value: '',
-        notes: String(posture.notes || '').slice(0, 5000),
-        updatedAtStr: String(posture.updatedAt || '').slice(0, 64),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-      knownPostureExistingSlots.add('meta');
-    } else {
-      handleFirestoreError(error, OperationType.WRITE, metaPath);
-    }
+    knownPostureExistingSlots.add('meta');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, metaPath);
   }
 
   for (const slotKey of POSTURE_SLOT_KEYS) {
@@ -631,8 +654,13 @@ async function pushPostureToFirestore() {
     const slotRef = doc(db, 'users', user.uid, 'postureSlots', slotKey);
 
     try {
+      let slotExists = knownPostureExistingSlots.has(slotKey);
+      if (!slotExists) {
+        slotExists = await safeDocExists(slotRef);
+      }
+
       if (!rawVal) {
-        if (knownPostureExistingSlots.has(slotKey)) {
+        if (slotExists) {
           await deleteDoc(slotRef);
           knownPostureExistingSlots.delete(slotKey);
         }
@@ -640,7 +668,7 @@ async function pushPostureToFirestore() {
       }
 
       const safeValue = await compressDataUrlForFirestore(rawVal, 740000);
-      if (!knownPostureExistingSlots.has(slotKey)) {
+      if (!slotExists) {
         await setDoc(slotRef, {
           ownerId: user.uid,
           slotId: slotKey,
@@ -650,7 +678,6 @@ async function pushPostureToFirestore() {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
-        knownPostureExistingSlots.add(slotKey);
       } else {
         await updateDoc(slotRef, {
           value: safeValue,
@@ -659,22 +686,9 @@ async function pushPostureToFirestore() {
           updatedAt: serverTimestamp()
         });
       }
-    } catch (error: any) {
-      if (error?.code === 'not-found') {
-        const safeValue = await compressDataUrlForFirestore(rawVal, 740000);
-        await setDoc(slotRef, {
-          ownerId: user.uid,
-          slotId: slotKey,
-          value: safeValue,
-          notes: '',
-          updatedAtStr: String(posture.updatedAt || '').slice(0, 64),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        knownPostureExistingSlots.add(slotKey);
-      } else {
-        handleFirestoreError(error, OperationType.WRITE, slotPath);
-      }
+      knownPostureExistingSlots.add(slotKey);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, slotPath);
     }
   }
 }
@@ -693,17 +707,20 @@ async function externalizeAndUploadSlotPhoto(
   const photoId = sanitizeId(slot.id || fallbackId, 'shv_ph');
   const photoPath = `users/${uid}/shavingPhotos/${photoId}`;
   if (!uploadedPhotoIds.has(photoId)) {
-    const compressed = await compressDataUrlForFirestore(slot.dataUrl, 740000);
     const photoRef = doc(db, 'users', uid, 'shavingPhotos', photoId);
     try {
-      await setDoc(photoRef, {
-        ownerId: uid,
-        photoId,
-        sessionId: sanitizeId(sessionId, 'shave'),
-        dataUrl: compressed,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
+      const existsAlready = await safeDocExists(photoRef);
+      if (!existsAlready) {
+        const compressed = await compressDataUrlForFirestore(slot.dataUrl, 740000);
+        await setDoc(photoRef, {
+          ownerId: uid,
+          photoId,
+          sessionId: sanitizeId(sessionId, 'shave'),
+          dataUrl: compressed,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
       uploadedPhotoIds.add(photoId);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, photoPath);
@@ -833,6 +850,9 @@ async function resolveSlotPhotoFromFirestore(
       }
     }
   } catch (error) {
+    if (error instanceof Error && error.message.toLowerCase().includes('offline')) {
+      return slot;
+    }
     handleFirestoreError(error, OperationType.GET, photoPath);
   }
   return slot;
@@ -942,39 +962,31 @@ export async function pushShavingSessionToFirestore(session: ShavingSession): Pr
       extraShots: clean.extraShots || []
     };
 
-    if (!knownShavingSessionIds.has(safeId)) {
+    let sessionExists = knownShavingSessionIds.has(safeId);
+    if (!sessionExists) {
+      sessionExists = await safeDocExists(sessionRef);
+    }
+
+    if (!sessionExists) {
       await setDoc(sessionRef, {
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-      knownShavingSessionIds.add(safeId);
     } else {
-      try {
-        await updateDoc(sessionRef, {
-          updatedAtIso: payload.updatedAtIso,
-          dayLabel: payload.dayLabel,
-          dateStr: payload.dateStr,
-          timeStr: payload.timeStr,
-          title: payload.title,
-          notes: payload.notes,
-          photos: payload.photos,
-          extraShots: payload.extraShots,
-          updatedAt: serverTimestamp()
-        });
-      } catch (err: any) {
-        if (err?.code === 'not-found') {
-          await setDoc(sessionRef, {
-            ...payload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          });
-          knownShavingSessionIds.add(safeId);
-        } else {
-          throw err;
-        }
-      }
+      await updateDoc(sessionRef, {
+        updatedAtIso: payload.updatedAtIso,
+        dayLabel: payload.dayLabel,
+        dateStr: payload.dateStr,
+        timeStr: payload.timeStr,
+        title: payload.title,
+        notes: payload.notes,
+        photos: payload.photos,
+        extraShots: payload.extraShots,
+        updatedAt: serverTimestamp()
+      });
     }
+    knownShavingSessionIds.add(safeId);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, sessionPath);
   }
@@ -1124,11 +1136,14 @@ function attachUserSyncListeners(user: User) {
 
   // 2. Posture Comparison Slots listener
   const postureColPath = `users/${uid}/postureSlots`;
-  const postureColRef = collection(db, 'users', uid, 'postureSlots');
+  const postureQuery = query(
+    collection(db, 'users', uid, 'postureSlots'),
+    where('ownerId', '==', uid)
+  );
   let initialPostureChecked = false;
 
   const unsubPosture = onSnapshot(
-    postureColRef,
+    postureQuery,
     { includeMetadataChanges: true },
     (snap) => {
       knownPostureExistingSlots.clear();
@@ -1195,6 +1210,7 @@ function attachUserSyncListeners(user: User) {
       }
     },
     (error) => {
+      emitSyncStatus({ status: 'error', errorMessage: error.message });
       handleFirestoreError(error, OperationType.LIST, postureColPath);
     }
   );
@@ -1202,11 +1218,14 @@ function attachUserSyncListeners(user: User) {
 
   // 3. Shaving Sessions listener
   const shavingColPath = `users/${uid}/shavingSessions`;
-  const shavingColRef = collection(db, 'users', uid, 'shavingSessions');
+  const shavingQuery = query(
+    collection(db, 'users', uid, 'shavingSessions'),
+    where('ownerId', '==', uid)
+  );
   let initialShavingChecked = false;
 
   const unsubShaving = onSnapshot(
-    shavingColRef,
+    shavingQuery,
     { includeMetadataChanges: true },
     (snap) => {
       knownShavingSessionIds.clear();
@@ -1225,6 +1244,8 @@ function attachUserSyncListeners(user: User) {
           }
           return;
         }
+
+        const isFirstSnapshot = !initialShavingChecked;
         initialShavingChecked = true;
 
         if (snap.metadata.hasPendingWrites) return;
@@ -1245,9 +1266,6 @@ function attachUserSyncListeners(user: User) {
             extraShots: data.extraShots || []
           });
         });
-
-        const isFirstSnapshot = !initialShavingChecked;
-        initialShavingChecked = true;
 
         const resolvedSessions = await Promise.all(
           remoteRawSessions.map((rs) => resolveShavingSessionPhotos(uid, rs, localSessions))
@@ -1287,6 +1305,7 @@ function attachUserSyncListeners(user: User) {
       })();
     },
     (error) => {
+      emitSyncStatus({ status: 'error', errorMessage: error.message });
       handleFirestoreError(error, OperationType.LIST, shavingColPath);
     }
   );
@@ -1381,7 +1400,9 @@ export async function forceSyncNow(): Promise<void> {
   }
 
   // Also pull any missing remote updates
-  const snap = await getDocs(collection(db, 'users', user.uid, 'shavingSessions'));
+  const snap = await getDocs(
+    query(collection(db, 'users', user.uid, 'shavingSessions'), where('ownerId', '==', user.uid))
+  );
   void snap;
 }
 

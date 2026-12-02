@@ -57,6 +57,7 @@ import { CapelliCeraCuteForforaView } from './CapelliCeraCuteForforaView';
 import { DiabeteGlicemiaPalestraView } from './DiabeteGlicemiaPalestraView';
 import { PrevenzioneEtaArticolazioniView } from './PrevenzioneEtaArticolazioniView';
 import { PrevenzioneMicronutrientiMassaView } from './PrevenzioneMicronutrientiMassaView';
+import { BussolaPianoQuotidianoView } from './BussolaPianoQuotidianoView';
 import { scrollToTop } from '../../utils/scrollHelper';
 import { NoteSectionViewId, searchNotesIndex } from '../../utils/notesSearchIndex';
 
@@ -202,11 +203,15 @@ export const NoteTab: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSearchSection, setSelectedSearchSection] = useState<NoteSectionViewId | 'all'>('all');
   const [studyTodayFilter, setStudyTodayFilter] = useState<'tutte' | 'mente_viso' | 'diabete' | 'palestra_ossa'>('tutte');
+  const [bussolaSubTab, setBussolaSubTab] = useState<'pilastri' | 'piano_quotidiano'>('pilastri');
 
   // Helper unificato per cambiare vista resettando istantaneamente lo scroll in cima
   const handleOpenView = (view: typeof activeView, subTab?: string) => {
     scrollToTop();
     setInitialSubTab(subTab);
+    if (view === 'bussola_mente') {
+      setBussolaSubTab(subTab === 'piano_quotidiano' ? 'piano_quotidiano' : 'pilastri');
+    }
     setActiveView(view);
   };
 
@@ -503,7 +508,7 @@ export const NoteTab: React.FC = () => {
   // VIEW: MENTO, POSTURA E OCCHI (RICHIESTA SPECIFICA UTENTE)
   // -------------------------------------------------------------
   if (activeView === 'postura_occhi') {
-    return <MentoPosturaOcchiView onBack={() => handleOpenView('list')} />;
+    return <MentoPosturaOcchiView onBack={() => handleOpenView('list')} initialTab={initialSubTab} />;
   }
 
   // -------------------------------------------------------------
@@ -1976,23 +1981,81 @@ export const NoteTab: React.FC = () => {
           </span>
         </div>
 
-        {/* Hero Tranquillità */}
-        <div className="p-5 sm:p-6 rounded-3xl glass-card border-2 border-emerald-400/60 bg-gradient-to-br from-emerald-950/45 via-black/90 to-cyan-950/30 space-y-3 shadow-[0_0_35px_rgba(16,185,129,0.2)]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-black text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
-              <Heart className="w-3 h-3" />
-              Da Leggere Quando Sei Smarrito o Hai Mille Paranoie
-            </span>
-          </div>
-
-          <h1 className="text-xl sm:text-2xl font-black text-white leading-tight uppercase tracking-tight">
-            Tranquillità, Organizzazione &amp; La Versione Migliore di Me
-          </h1>
-
-          <p className="text-xs sm:text-sm text-gray-200 leading-relaxed font-medium">
-            Se in questo momento ti senti confuso, non sai se stai facendo giusto o ti stai facendo mille paranoie: <strong className="text-emerald-300">fermati un secondo e respira. Se sei già su questa strada e ti stai organizzando, sei già a posto e stai già diventando la versione migliore di te.</strong>
-          </p>
+        {/* Sub-tab Switcher inside La Mia Bussola */}
+        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-white/[0.04] border border-white/10">
+          <button
+            type="button"
+            onClick={() => {
+              setBussolaSubTab('pilastri');
+              scrollToTop();
+            }}
+            className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              bussolaSubTab === 'pilastri'
+                ? 'bg-emerald-400 text-black shadow-md shadow-emerald-500/25'
+                : 'text-gray-300 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Heart className="w-3.5 h-3.5 shrink-0" />
+            <span>Pace &amp; 6 Pilastri</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBussolaSubTab('piano_quotidiano');
+              scrollToTop();
+            }}
+            className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              bussolaSubTab === 'piano_quotidiano'
+                ? 'bg-cyan-400 text-black shadow-md shadow-cyan-500/25'
+                : 'text-gray-300 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span>Piano Generale Unico</span>
+          </button>
         </div>
+
+        {bussolaSubTab === 'piano_quotidiano' ? (
+          <BussolaPianoQuotidianoView onOpenSection={handleOpenView} />
+        ) : (
+          <>
+            {/* Quick banner to open Piano Generale Unico */}
+            <button
+              type="button"
+              onClick={() => {
+                setBussolaSubTab('piano_quotidiano');
+                scrollToTop();
+              }}
+              className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-cyan-950/50 via-emerald-950/35 to-black border border-cyan-400/45 hover:border-cyan-300 flex items-center justify-between text-left transition-all cursor-pointer active:scale-[0.99]"
+            >
+              <div className="pr-2">
+                <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 block">
+                  Nuova Sezione Unica • Da Leggere Ogni Giorno
+                </span>
+                <span className="text-xs sm:text-sm font-black text-white">
+                  Apri il Piano Generale Quotidiano (Collo, Palestra, Capelli &amp; Viso)
+                </span>
+              </div>
+              <ChevronRight className="w-5 h-5 text-cyan-300 shrink-0" />
+            </button>
+
+            {/* Hero Tranquillità */}
+            <div className="p-5 sm:p-6 rounded-3xl glass-card border-2 border-emerald-400/60 bg-gradient-to-br from-emerald-950/45 via-black/90 to-cyan-950/30 space-y-3 shadow-[0_0_35px_rgba(16,185,129,0.2)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-black text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
+                  <Heart className="w-3 h-3" />
+                  Da Leggere Quando Sei Smarrito o Hai Mille Paranoie
+                </span>
+              </div>
+
+              <h1 className="text-xl sm:text-2xl font-black text-white leading-tight uppercase tracking-tight">
+                Tranquillità, Organizzazione &amp; La Versione Migliore di Me
+              </h1>
+
+              <p className="text-xs sm:text-sm text-gray-200 leading-relaxed font-medium">
+                Se in questo momento ti senti confuso, non sai se stai facendo giusto o ti stai facendo mille paranoie: <strong className="text-emerald-300">fermati un secondo e respira. Se sei già su questa strada e ti stai organizzando, sei già a posto e stai già diventando la versione migliore di te.</strong>
+              </p>
+            </div>
 
         {/* 1. LA REGOLA #1: PACE INTERIORE & BIOCHIMICA DELLA CALMA */}
         <div className="p-4 sm:p-5 rounded-3xl glass-card border border-emerald-500/35 bg-black/75 space-y-3 text-xs text-gray-200 leading-relaxed">
@@ -2125,6 +2188,8 @@ export const NoteTab: React.FC = () => {
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
     );
   }
@@ -2992,7 +3057,7 @@ export const NoteTab: React.FC = () => {
               </h2>
 
               <p className="text-xs text-gray-200 leading-relaxed font-medium line-clamp-3">
-                Obiettivo n° 1: stare sereno e in pace con te stesso e chi ami. Se già sei su questa strada e organizzato (grasso viso, asimmetria, messy wavy, acne/acqua senza fissazione sodio, 10.000 passi), sei già a posto e stai già diventando la tua versione migliore.
+                Obiettivo n° 1: stare sereno e in pace con te stesso e chi ami + il nuovo Piano Generale Unico da leggere ogni giorno (collo, palestra, capelli e regole fino a Giugno).
               </p>
             </div>
 
@@ -3003,10 +3068,10 @@ export const NoteTab: React.FC = () => {
 
           <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs relative z-10">
             <span className="text-emerald-300 font-bold flex items-center gap-1.5">
-              <span>Tocca per ritrovare calma &amp; direzione chiara</span>
+              <span>Tocca per calma, 6 pilastri &amp; piano quotidiano</span>
               <Compass className="w-3.5 h-3.5" />
             </span>
-            <span className="text-[10px] text-gray-400 font-semibold">Scienza Cortisolo + I 6 Pilastri Semplici</span>
+            <span className="text-[10px] text-gray-400 font-semibold">Scienza + Piano Generale Unico</span>
           </div>
         </div>
       </div>

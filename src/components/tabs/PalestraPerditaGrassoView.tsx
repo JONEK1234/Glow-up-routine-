@@ -32,7 +32,7 @@ interface PalestraPerditaGrassoViewProps {
 }
 
 export const PalestraPerditaGrassoView: React.FC<PalestraPerditaGrassoViewProps> = ({ onBack, initialTab }) => {
-  type PalestraTab = 'tutte' | 'palestra' | 'deficit' | 'biologia' | 'sessione' | 'nutrizione' | 'informazioni' | 'informazioni2' | 'quadro_completo' | 'proteine_scienza' | 'fabbisogno_tid' | 'fabbisogno_tid_2' | 'grassi_scienza' | 'grassi_scienza_2' | 'bustine_palestra' | 'piegamenti_lavoro' | 'strategia_personale' | 'volume_calisthenics' | 'pap_seconda_serie' | 'flessioni_riposo' | 'henneman_leve_compensi' | 'pesi_camminata_giorno' | 'rbe_limite_terza_serie' | 'pasto_tappabuchi' | 'ricomposizione_passi_guida';
+  type PalestraTab = 'tutte' | 'palestra' | 'deficit' | 'biologia' | 'sessione' | 'nutrizione' | 'informazioni' | 'informazioni2' | 'quadro_completo' | 'proteine_scienza' | 'fabbisogno_tid' | 'fabbisogno_tid_2' | 'grassi_scienza' | 'grassi_scienza_2' | 'bustine_palestra' | 'piegamenti_lavoro' | 'strategia_personale' | 'volume_calisthenics' | 'pap_seconda_serie' | 'flessioni_riposo' | 'henneman_leve_compensi' | 'pesi_camminata_giorno' | 'rbe_limite_terza_serie' | 'pasto_tappabuchi' | 'ricomposizione_passi_guida' | 'mappa_muscoli';
   const [activeTab, setActiveTab] = useState<PalestraTab>((initialTab as PalestraTab) || 'tutte');
   const noteContentRef = useRef<HTMLDivElement>(null);
 
@@ -600,6 +600,32 @@ export const PalestraPerditaGrassoView: React.FC<PalestraPerditaGrassoViewProps>
               Apri ➔
             </span>
           </div>
+
+          {/* 18# Informazioni: Piano Attuale/Futuro & Mappa Completa Muscoli (Clavicole, Trapezio, Collo, Dorso, Braccia) */}
+          <div
+            onClick={() => handleSelectTab('mappa_muscoli')}
+            className="p-3.5 rounded-2xl bg-gradient-to-r from-cyan-950/60 via-emerald-950/35 to-black/80 border-2 border-cyan-400/55 hover:border-cyan-300 transition-all cursor-pointer group flex items-center justify-between shadow-md hover:shadow-cyan-500/25 col-span-1 sm:col-span-2 lg:col-span-3"
+          >
+            <div className="flex items-center space-x-3">
+              <span className="p-2.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 group-hover:bg-cyan-500 group-hover:text-black transition-all shrink-0">
+                <Dumbbell className="w-4 h-4 text-cyan-400 group-hover:text-black" />
+              </span>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3 h-3 text-cyan-300" /> 18# Info: Piano Attuale + Futuro &amp; Mappa Muscoli (A–E)
+                </span>
+                <h3 className="text-xs sm:text-sm font-black text-white group-hover:text-cyan-200 transition-colors">
+                  Tapis Roulant 5–7 min, Avvicinamento, Stretching Futuro &amp; Mappa Clavicole/Spalle, Trapezio, Collo, V-Taper &amp; Braccia
+                </h3>
+                <p className="text-[11px] text-gray-300 line-clamp-1 mt-0.5">
+                  Elenco pulito per zona e come scegliere 1–2 esercizi chiave quando aggiornerai la scheda.
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-black px-3 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 group-hover:bg-cyan-500 group-hover:text-black transition-all shrink-0 ml-2">
+              Apri ➔
+            </span>
+          </div>
         </div>
 
         {/* Tab Filters */}
@@ -934,6 +960,20 @@ export const PalestraPerditaGrassoView: React.FC<PalestraPerditaGrassoViewProps>
           >
             <Target className="w-3.5 h-3.5 text-orange-400" />
             24. 17# Info: Carichi, 1–2 RIR &amp; 10k Passi
+          </button>
+
+          {/* 25. 18# Info: Piano Attuale + Futuro & Mappa Muscoli (A–E) */}
+          <button
+            type="button"
+            onClick={() => handleSelectTab('mappa_muscoli')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'mappa_muscoli'
+                ? 'bg-cyan-400 text-black shadow-md shadow-cyan-500/30 font-extrabold'
+                : 'bg-cyan-500/15 text-cyan-300 hover:text-white border border-cyan-500/35'
+            }`}
+          >
+            <Dumbbell className="w-3.5 h-3.5 text-cyan-400" />
+            25. 18# Info: Mappa Muscoli &amp; Scheda
           </button>
         </div>
       </div>
@@ -4658,6 +4698,153 @@ export const PalestraPerditaGrassoView: React.FC<PalestraPerditaGrassoViewProps>
                     Passi quotidiani per bruciare senza stress articolare, 2,5–3 L di acqua per drenaggio e sazietà, e sonno regolare (21:30–22:00) per GH, recupero e controllo della fame.
                   </p>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 18# INFORMAZIONI: PIANO ATTUALE + FUTURO & MAPPA MUSCOLI (A-E)        */}
+      {/* ===================================================================== */}
+      {(activeTab === 'tutte' || activeTab === 'mappa_muscoli') && (
+        <div className="space-y-4 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between pl-1 border-b border-white/10 pb-2">
+            <div className="flex items-center space-x-2">
+              <span className="p-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                <Dumbbell className="w-4 h-4 text-cyan-400" />
+              </span>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-cyan-400">
+                  18# Info • Scheda &amp; Mappa Anatomica
+                </span>
+                <h2 className="text-base sm:text-lg font-black text-white">
+                  Piano Attuale + Futuro &amp; Mappa Completa dei Muscoli (A–E)
+                </h2>
+              </div>
+            </div>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              Zone A–E
+            </span>
+          </div>
+
+          <div className="p-5 sm:p-6 rounded-3xl glass-card border-2 border-cyan-400/50 space-y-5 bg-gradient-to-br from-cyan-950/35 via-emerald-950/15 to-black/90 text-xs text-gray-200 leading-relaxed">
+            {/* Nota anatomica sulle clavicole */}
+            <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-400/35 text-[11px] text-cyan-100">
+              <strong className="text-cyan-300 block uppercase tracking-wider mb-1">
+                Nota Anatomica Veloce sulle &quot;Clavicole&quot;
+              </strong>
+              Le clavicole sono ossa (quindi non si allenano come un muscolo), ma l&apos;effetto visivo di <strong>linea clavicolare marcata e spalle larghe/scolpite</strong> nasce dall&apos;insieme dei muscoli che ci poggiano intorno e sopra: deltoidi (laterali e posteriori), pettorale alto (fascio clavicolare), trapezio e collo.
+            </div>
+
+            {/* 1. Riepilogo Piano Attuale + Futuro */}
+            <div className="p-4 rounded-2xl bg-black/65 border border-orange-500/35 space-y-2">
+              <strong className="text-orange-300 uppercase tracking-wider text-[11px] block">
+                1. Riepilogo Completo del Tuo Piano Attuale + Futuro
+              </strong>
+              <ul className="list-disc pl-5 space-y-1.5 text-[11px] text-gray-200">
+                <li>
+                  <strong className="text-white">Scheda:</strong> per ora resta invariata così com&apos;è.
+                </li>
+                <li>
+                  <strong className="text-white">Riscaldamento e tecnica:</strong> <strong>5–7 minuti di tapis roulant progressivo</strong> (partendo piano e aumentando la velocità con pendenza bassa) + serie di avvicinamento con meno peso prima degli esercizi per curare tecnica perfetta e progressione pulita sui carichi.
+                </li>
+                <li>
+                  <strong className="text-white">Cardio finale:</strong> camminata alla fine della seduta mantenuta fissa.
+                </li>
+                <li>
+                  <strong className="text-emerald-300">Step futuro (quando avrai più energie):</strong> integrare una breve routine di stretching/mobilità mirata prima degli esercizi direttamente in palestra.
+                </li>
+              </ul>
+            </div>
+
+            {/* 2. Mappa Muscoli A-E */}
+            <div className="space-y-3">
+              <strong className="text-white uppercase tracking-wider text-[11px] block">
+                2. Mappa dei Muscoli da Allenare in Palestra (Per Sviluppo, Struttura e Definizione)
+              </strong>
+
+              {/* A */}
+              <div className="p-4 rounded-2xl bg-black/65 border border-orange-500/30 space-y-2 text-[11px]">
+                <strong className="text-orange-300 uppercase block">
+                  A. Zona &quot;Clavicole&quot;, Spalle e Parte Alta (Larghezza e Cornice)
+                </strong>
+                <ul className="list-disc pl-5 space-y-1.5 text-gray-200">
+                  <li>
+                    <strong className="text-white">Deltoide Laterale</strong> (dà larghezza alle spalle e stacca visivamente il braccio): alzate laterali ai cavi (tensione costante e pulita), alzate laterali su panca inclinata o con manubri controllati.
+                  </li>
+                  <li>
+                    <strong className="text-white">Deltoide Posteriore</strong> (bilancia postura, evita spalle chiuse in avanti e definisce di profilo): Reverse Pec Deck, Face Pull ai cavi alti (ottimo per postura e scapole), alzate a 90° con manubri o ai cavi.
+                  </li>
+                  <li>
+                    <strong className="text-white">Pettorale Alto / Fascio Clavicolare</strong> (riempie subito sotto la clavicola senza appesantire): spinte su panca inclinata (30–45°) con manubri o bilanciere / Multipower, croci ai cavi dal basso verso l&apos;alto.
+                  </li>
+                </ul>
+              </div>
+
+              {/* B */}
+              <div className="p-4 rounded-2xl bg-black/65 border border-amber-500/30 space-y-2 text-[11px]">
+                <strong className="text-amber-300 uppercase block">
+                  B. Trapezio e Parte Alta della Schiena (Base del Collo e Postura Aperta)
+                </strong>
+                <ul className="list-disc pl-5 space-y-1.5 text-gray-200">
+                  <li>
+                    <strong className="text-white">Trapezio Superiore</strong> (incornicia la base del collo; va sviluppato con equilibrio per non &quot;accorciare&quot; visivamente il collo): scrollate (Shrugs) con manubri o al cavo basso con movimento controllato, senza ruotare le spalle.
+                  </li>
+                  <li>
+                    <strong className="text-white">Trapezio Medio/Inferiore e Romboidi</strong> (tengono spalle aperte e dritte, valorizzando le clavicole): Pulley con presa larga al petto, Face Pull ai cavi, Rematore con supporto al petto (Chest-Supported Row).
+                  </li>
+                </ul>
+              </div>
+
+              {/* C */}
+              <div className="p-4 rounded-2xl bg-black/65 border border-cyan-500/30 space-y-2 text-[11px]">
+                <strong className="text-cyan-300 uppercase block">
+                  C. Collo (Spessore, Linea Laterale e Sostegno della Testa)
+                </strong>
+                <ul className="list-disc pl-5 space-y-1.5 text-gray-200">
+                  <li>
+                    <strong className="text-white">Sternocleidomastoideo (SCM) e Flessori Anteriori:</strong> Neck Curl su panca piana (anche con un disco leggero appoggiato con un panno sulla fronte quando sei pronto) e Neck Curl laterali su panca.
+                  </li>
+                  <li>
+                    <strong className="text-white">Estensori Posteriori del Collo:</strong> Estensioni del collo su panca (a corpo libero o con resistenza leggera controllata).
+                  </li>
+                </ul>
+              </div>
+
+              {/* D */}
+              <div className="p-4 rounded-2xl bg-black/65 border border-emerald-500/30 space-y-2 text-[11px]">
+                <strong className="text-emerald-300 uppercase block">
+                  D. Dorso e Core (L&apos;Effetto &quot;V-Taper&quot; e Vita Asciutta)
+                </strong>
+                <ul className="list-disc pl-5 space-y-1.5 text-gray-200">
+                  <li>
+                    <strong className="text-white">Gran Dorsale</strong> (allarga il busto creando contrasto con la vita stretta): Lat Machine (presa media/larga o triangolo), trazioni assistite o lat pull-down, Pullover ai cavi con corda/sbarra.
+                  </li>
+                  <li>
+                    <strong className="text-white">Retto dell&apos;Addome, Obliqui e Trasverso</strong> (definizione del centro quando scende il grasso): Crunch ai cavi (Cable Crunch), Leg Raise alla sbarra o alle parallele, Pallof Press ai cavi (tenuta del punto vita senza allargarlo).
+                  </li>
+                </ul>
+              </div>
+
+              {/* E */}
+              <div className="p-4 rounded-2xl bg-black/65 border border-violet-500/30 space-y-2 text-[11px]">
+                <strong className="text-violet-300 uppercase block">
+                  E. Braccia (Dettaglio e Separazione Muscolare)
+                </strong>
+                <ul className="list-disc pl-5 space-y-1.5 text-gray-200">
+                  <li>
+                    <strong className="text-white">Tricipiti</strong> (capo lungo, laterale e mediale — forma e definizione dietro al braccio): Push Down ai cavi (corda o sbarra), Estensioni sopra la testa ai cavi o con manubrio (Overhead Extension).
+                  </li>
+                  <li>
+                    <strong className="text-white">Bicipiti e Brachiale</strong> (il brachiale sta sotto il bicipite e lo &quot;spinge&quot; fuori migliorando la linea): Hammer Curl (curl a martello) con manubri o corda ai cavi, Curl su panca inclinata con manubri.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/35 text-[11px] text-emerald-100">
+                <strong className="text-emerald-300 uppercase block mb-1">Come Usare Questa Lista Più Avanti</strong>
+                Non dovrai metterli tutti insieme in una sola scheda (altrimenti diventa infinita): ti basterà scegliere <strong>1–2 esercizi per ciascuna di queste aree chiave</strong> e distribuirli nei tuoi giorni di allenamento, sempre con esecuzione impeccabile e deficit/passi a far scendere il grasso che li copre.
               </div>
             </div>
           </div>

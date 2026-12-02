@@ -23,7 +23,8 @@ export type VisoGrassoTabId =
   | 'biologia_73kg'
   | 'faccia_fine'
   | 'piano_giugno'
-  | 'sinistra_fino_destra';
+  | 'sinistra_fino_destra'
+  | 'fame_leggi_giugno';
 
 interface VisoGrassoTaglioSleeperViewProps {
   onBack: () => void;
@@ -102,7 +103,8 @@ export const VisoGrassoTaglioSleeperView: React.FC<VisoGrassoTaglioSleeperViewPr
             { id: 'biologia_73kg', label: '2. Perché Succede (1,75m / 73kg)' },
             { id: 'faccia_fine', label: '3. Strategia "Faccia Fine" (3 Fronti)' },
             { id: 'piano_giugno', label: '4. 16 Anni & Risultato Giugno' },
-            { id: 'sinistra_fino_destra', label: '5. Lato Sinistro "Fino" vs Destro' }
+            { id: 'sinistra_fino_destra', label: '5. Lato Sinistro "Fino" vs Destro' },
+            { id: 'fame_leggi_giugno', label: '6. Fame, Viso & Leggi Fino a Giugno' }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -475,6 +477,97 @@ export const VisoGrassoTaglioSleeperView: React.FC<VisoGrassoTaglioSleeperViewPr
                 <li><strong>Non ipertrofizzare all&apos;infinito il lato già netto:</strong> se un lato appare già stretto/definito, non caricarlo con sessioni estreme; tieni i <strong>molari equilibrati</strong> senza forzare l&apos;articolazione (ATM) e lascia che il calo del grasso pulisca la visuale su tutto il viso.</li>
                 <li><strong>Zero paranoie giorno per giorno:</strong> luce del bagno, angolo della camera, sale/carboidrati della sera prima e sonno cambiano l&apos;acqua sul viso ogni mattina. Confronta foto con la stessa luce di mese in mese fino a Giugno.</li>
               </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* SEZIONE 6: FAME SOSTENIBILE, ACCORTEZZE VISO & LEGGI FINO A GIUGNO     */}
+      {/* ===================================================================== */}
+      {(activeTab === 'tutte' || activeTab === 'fame_leggi_giugno') && (
+        <div className="space-y-3.5 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between pl-1 border-b border-white/10 pb-2">
+            <div className="flex items-center space-x-2">
+              <span className="p-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              </span>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
+                  Sostenibilità &amp; Biologia • Sezione 6
+                </span>
+                <h2 className="text-base sm:text-lg font-black text-white">
+                  6. Gestione Fame, Verità su Acqua/Massaggio/Ghiaccio &amp; Leggi fino a Giugno
+                </h2>
+              </div>
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              Costanza 85–90%
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-5 rounded-3xl glass-card border-2 border-emerald-400/45 bg-gradient-to-br from-emerald-950/25 via-black/90 to-cyan-950/20 space-y-4 text-xs text-gray-200 leading-relaxed">
+            {/* Fame e sostenibilità */}
+            <div className="p-4 rounded-2xl bg-black/65 border border-orange-500/35 space-y-2 text-[11px]">
+              <strong className="text-orange-300 uppercase block">
+                1. Fame Sostenibile vs &quot;Sbranare Tutto&quot;
+              </strong>
+              <p className="text-gray-200">
+                Tenere le <strong>proteine alte</strong> (porzioni corpose come vitello e pesce) insieme ai <strong>10.000 passi</strong> è la base concreta per proteggere i muscoli mentre cala il grasso. Però la fame è un segnale biologico (in deficit gli ormoni della fame salgono e quelli di sazietà calano): se scendi troppo e quando puoi finisci per &quot;sbranare&quot; tutto, significa che il deficit è un po&apos; troppo tirato. Nel percorso fino a Giugno, <strong className="text-white">sostenibilità e regolarità battono la fame estrema</strong>.
+              </p>
+            </div>
+
+            {/* Accortezze pratiche viso */}
+            <div className="p-4 rounded-2xl bg-black/65 border border-cyan-500/35 space-y-2.5 text-[11px]">
+              <strong className="text-cyan-300 uppercase block">
+                2. Cosa Fanno Davvero Acqua, Massaggio Linfatico &amp; Ghiaccio sul Viso (Senza Illusioni)
+              </strong>
+              <p className="text-gray-200">
+                Aiutano <strong>solo su liquidi/ritenzione e gonfiore temporaneo</strong>, NON sciolgono il grasso facciale (quello va via solo col bilancio energetico nel tempo):
+              </p>
+              <ul className="list-disc pl-5 space-y-1.5 text-gray-300">
+                <li>
+                  <strong className="text-white">Acqua durante la giornata:</strong> bere in modo regolare e ben distribuito aiuta idratazione e sazietà e limita la ritenzione da cibi salati o disidratazione (non serve ingozzarsi a forza).
+                </li>
+                <li>
+                  <strong className="text-white">Massaggio linfatico / drenaggio leggero:</strong> fallo molto delicato e scorrevole, mai schiacciando o strofinando con violenza; accompagna solo un leggero drenaggio temporaneo dei liquidi.
+                </li>
+                <li>
+                  <strong className="text-white">Ghiaccio / freddo rapido:</strong> vasocostrizione temporanea (viso momentaneamente più compatto). Avvolgilo sempre o muovilo con leggerezza senza tenerlo fisso in un punto per non irritare pelle o capillari.
+                </li>
+                <li>
+                  <strong className="text-white">Cura base della pelle:</strong> pelle pulita, idratata e non toccata continuamente con mani sporche o sudate evita infiammazioni extra.
+                </li>
+              </ul>
+            </div>
+
+            {/* Leggi biologiche fino a giugno */}
+            <div className="p-4 rounded-2xl bg-black/65 border border-lime-500/35 space-y-2.5 text-[11px]">
+              <strong className="text-lime-300 uppercase block">
+                3. Le Leggi Biologiche da Ricordare Fino a Giugno (e Oltre)
+              </strong>
+              <ul className="list-disc pl-5 space-y-1.5 text-gray-300">
+                <li>
+                  <strong className="text-white">Media della settimana &amp; niente spot reduction:</strong> un giorno o un pasto non fanno il risultato; conta la media settimanale. Non si sceglie dove dimagrire prima, ma scendendo di grasso totale cala anche quello del viso.
+                </li>
+                <li>
+                  <strong className="text-white">Oscillazioni di 1–2 kg sulla bilancia:</strong> un pasto più salato o più ricco di carboidrati fa trattenere acqua e glicogeno per 24 ore senza che sia grasso nuovo.
+                </li>
+                <li>
+                  <strong className="text-white">Adattamento metabolico &amp; protezione muscolare:</strong> pesando meno, muoversi consuma leggermente meno energia e il corpo diventa più &quot;economico&quot;, quindi è normale dover ricalibrare con calma nel tempo. Proteine adeguate + palestra ti mantengono tonico e non &quot;svuotato&quot;.
+                </li>
+                <li>
+                  <strong className="text-white">Sonno, stress, sazietà &amp; 85–90% costanza:</strong> dormire poco o accumulare stress peggiorano fame, recupero e ritenzione. Fibre, volume del cibo e masticazione calma aiutano la sazietà. Un pasto diverso non rovina mesi di lavoro se torni subito alla routine normale.
+                </li>
+                <li>
+                  <strong className="text-emerald-300">Punto di arrivo (mantenimento):</strong> raggiunto il risultato a Giugno, si alzano gradualmente le calorie fino al nuovo equilibrio senza riprendere tutto di colpo.
+                </li>
+              </ul>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/35 text-[11px] text-emerald-100">
+              <strong className="text-emerald-300 block mb-1">Nessun &quot;Segreto&quot; Mancante per il Viso</strong>
+              Non c&apos;è nient&apos;altro di obbligatorio da aggiungere: in deficit con energie contate, la scelta più intelligente è non complicarsi la vita. Tieni insieme con calma deficit sostenibile + proteine alte + 10.000 passi + palestra + routine collo/molari/viso base.
             </div>
           </div>
         </div>

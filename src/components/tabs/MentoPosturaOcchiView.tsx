@@ -26,10 +26,11 @@ import {
 } from 'lucide-react';
 import { storageHelper } from '../../utils/storage';
 import { PostureComparisonData } from '../../types';
-import { scrollToTop } from '../../utils/scrollHelper';
+import { scrollToTop, scrollToElement } from '../../utils/scrollHelper';
 
 interface MentoPosturaOcchiViewProps {
   onBack: () => void;
+  initialTab?: string;
 }
 
 type PhotoSlot = 'normal1' | 'normal2' | 'good1' | 'good2';
@@ -151,7 +152,7 @@ const PhotoCardSlot: React.FC<PhotoCardSlotProps> = ({
   );
 };
 
-export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ onBack }) => {
+export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ onBack, initialTab }) => {
   const [comparisonData, setComparisonData] = useState<PostureComparisonData>(() =>
     storageHelper.getPostureComparison()
   );
@@ -161,11 +162,16 @@ export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ on
   const [overlayActiveState, setOverlayActiveState] = useState<'normal' | 'good'>('normal');
   const [overlaySwapCount, setOverlaySwapCount] = useState<number>(0);
   const [isOverlayBlinking, setIsOverlayBlinking] = useState<boolean>(false);
+  const muscoliColloRef = useRef<HTMLDivElement>(null);
 
-  // Scroll sempre all'inizio (in cima) all'apertura della nota
+  // Scroll all'inizio oppure alla scheda muscoli collo se richiesta
   React.useEffect(() => {
-    scrollToTop();
-  }, []);
+    if (initialTab === 'muscoli_collo') {
+      setTimeout(() => scrollToElement(muscoliColloRef.current, 68), 80);
+    } else {
+      scrollToTop();
+    }
+  }, [initialTab]);
 
   React.useEffect(() => {
     const syncPosture = () => {
@@ -578,6 +584,15 @@ export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ on
         <p className="text-xs text-gray-300 leading-relaxed font-medium">
           Le mie note personali su quello che ho capito e verificato confrontando le mie foto: come cambia la visibilità della sclera e l'effetto hooded eyes, la retroposizione del capo (chin tuck), perché l'armonia batte la tensione massima del mento e come la postura eretta espande la presenza del corpo.
         </p>
+
+        <button
+          type="button"
+          onClick={() => scrollToElement(muscoliColloRef.current, 68)}
+          className="w-full py-2.5 px-3.5 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold flex items-center justify-between transition-all cursor-pointer active:scale-[0.99]"
+        >
+          <span>Vai subito al Capitolo 6: Collo (3 Serie), Isometrie, Parte Inconscia &amp; Molari</span>
+          <ChevronDown className="w-4 h-4 text-cyan-300 shrink-0" />
+        </button>
       </div>
 
       {/* ------------------------------------------------------------- */}
@@ -1388,6 +1403,165 @@ export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ on
               </li>
             </ul>
           </div>
+        </div>
+      </div>
+
+      {/* ------------------------------------------------------------- */}
+      {/* SEZIONE 6: MUSCOLI COLLO (3 SERIE), PARTE INCONSCIA & MOLARI  */}
+      {/* ------------------------------------------------------------- */}
+      <div
+        ref={muscoliColloRef}
+        className="p-4 sm:p-5 rounded-3xl glass-card border-2 border-cyan-400/45 bg-gradient-to-br from-cyan-950/30 via-black/85 to-emerald-950/20 space-y-4 scroll-mt-16"
+      >
+        <div className="flex items-center space-x-2.5 border-b border-white/10 pb-3">
+          <div className="p-2 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+            <Compass className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-wider text-cyan-400">
+              Capitolo 6 · Protocollo Operativo Completo
+            </span>
+            <h2 className="text-base font-black text-white">
+              Collo (3 Serie + Isometrie), Parte Inconscia &amp; Masticazione sui Molari
+            </h2>
+          </div>
+        </div>
+
+        {/* 1. Valutazione Esercizi */}
+        <div className="p-3.5 rounded-2xl bg-black/60 border border-white/10 space-y-2 text-xs text-gray-200 leading-relaxed">
+          <strong className="text-cyan-300 uppercase tracking-wider text-[11px] block">
+            1. Cosa Serve Davvero vs Cosa È Solo Contorno
+          </strong>
+          <ul className="space-y-1.5 list-disc pl-5 text-[11px]">
+            <li>
+              <strong className="text-emerald-300">Neck curl supino (su divano/letto):</strong> utilissimo. Allena i flessori anteriori del collo (movimento lento, mai rimbalzare la testa o forzare in iperestensione).
+            </li>
+            <li>
+              <strong className="text-emerald-300">Chin tucks (appoggiato alla parete):</strong> utilissimo. Esercizio chiave per l&apos;allineamento cervicale ed evitare la testa proiettata in avanti che appesantisce il profilo sotto il mento.
+            </li>
+            <li>
+              <strong className="text-emerald-300">Neck curl laterali:</strong> molto utile. Colpisce lo sternocleidomastoideo (SCM) e i muscoli laterali del collo dando forma e linea laterale (con controllo, senza strappi).
+            </li>
+            <li>
+              <strong className="text-emerald-300">Estensioni del collo a pancia in giù (prono):</strong> utile. Allena gli estensori posteriori e aiuta a tenere la testa sollevata e stabile senza incurvare il tratto cervicale.
+            </li>
+            <li>
+              <strong className="text-amber-300">Pugno sotto il mento:</strong> utilità limitata/accessoria. Leggera resistenza sul pavimento orale, ma non sostituisce la perdita di grasso sottomentoniero e non va spinto con forza eccessiva.
+            </li>
+            <li>
+              <strong className="text-gray-400">&quot;Bacio&quot; destra-sinistra &amp; Masticazione &quot;all&apos;aria&quot; a vuoto:</strong> il bacio è molto marginale (solo muscoli mimici); masticare a vuoto senza cibo/resistenza reale è praticamente nullo per sviluppare il massetere.
+            </li>
+          </ul>
+        </div>
+
+        {/* 2. Routine Pratica 3 Serie + Isometrie */}
+        <div className="p-3.5 rounded-2xl bg-black/65 border border-emerald-500/35 space-y-3 text-xs text-gray-200">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-emerald-300 uppercase tracking-wider text-[11px]">
+              2. Routine Pratica (3 Serie · 2–3 Volte a Settimana)
+            </strong>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-200 border border-emerald-500/30">
+              Lentezza &amp; Zero Schiocchi
+            </span>
+          </div>
+          <p className="text-[11px] text-gray-300">
+            Il collo non va trattato come un bicipite da caricare a caso: regola d&apos;oro è controllo, movimento fluido e zero dolore (ad esempio nei giorni in cui non hai già cervicale stanca, oppure a fine allenamento).
+          </p>
+
+          <div className="space-y-2 text-[11px]">
+            <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-white">Neck curl (supino su divano/letto)</strong>
+                <span className="text-emerald-300 font-black shrink-0">3 × 12–15 reps</span>
+              </div>
+              <p className="text-gray-400 mt-0.5">Movimento lento in salita e discesa, senza &quot;sbattere&quot; la testa indietro.</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-white">Neck curl laterali (lato dx e sx)</strong>
+                <span className="text-emerald-300 font-black shrink-0">3 × 10–12 / lato</span>
+              </div>
+              <p className="text-gray-400 mt-0.5">Inclina lateralmente con controllo; mantieni il movimento fluido senza strappi.</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-white">Estensioni del collo (prono, pancia in giù)</strong>
+                <span className="text-emerald-300 font-black shrink-0">3 × 12–15 reps</span>
+              </div>
+              <p className="text-gray-400 mt-0.5">Solleva e abbassa controllato (più avanti eventualmente con resistenza leggera e graduale tramite mano/asciugamano).</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-white">Chin tucks (parete o in piedi)</strong>
+                <span className="text-emerald-300 font-black shrink-0">3 × 10–12 (hold 2–3s)</span>
+              </div>
+              <p className="text-gray-400 mt-0.5">Rientra il mento &quot;a cassetto&quot; tenendo lo sguardo orizzontale, senza incassare troppo.</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-cyan-950/35 border border-cyan-500/40">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-cyan-200">★ Isometrie collo contro mano (4 direzioni)</strong>
+                <span className="text-cyan-300 font-black shrink-0">3 × 8–12 sec / dir.</span>
+              </div>
+              <p className="text-gray-300 mt-0.5">
+                Avanti, dietro, destra, sinistra: appoggia palmo o dorso contro fronte, nuca o lato testa e spingi con resistenza moderata senza muovere la testa. Tensione profonda su flessori, estensori e SCM con sicurezza altissima (zero slancio o colpo di frusta).
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-gray-300">Accessori opzionali (Pugno / Bacio dx-sx / A vuoto)</strong>
+                <span className="text-gray-400 font-bold shrink-0">3 × 10–12 / 15–20s</span>
+              </div>
+              <p className="text-gray-400 mt-0.5">Pugno sotto mento con resistenza leggera e mai dolorosa; bacio/a vuoto solo come gioco di mobilità leggero, mai come motore.</p>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-rose-950/25 border border-rose-500/35 space-y-1 text-[11px]">
+            <strong className="text-rose-300 block uppercase">Cosa NON Serve Aggiungere (Anche Se Sembra &quot;Intenso&quot;):</strong>
+            <ul className="list-disc pl-4 space-y-1 text-gray-200">
+              <li><strong>Rotazioni veloci del collo o &quot;cerchi&quot; a tutta velocità:</strong> non fanno crescere prima, irritano solo le articolazioni cervicali.</li>
+              <li><strong>Spingere al massimo con la lingua o serrare i denti a tutta forza tutto il giorno:</strong> crea solo sovraccarico su mandibola e articolazione temporo-mandibolare (ATM).</li>
+              <li><strong>Base in palestra:</strong> il lavoro su spalle, trapezi alti e apertura toracica sorregge il collo rendendo tutta la linea superiore più decisa.</li>
+            </ul>
+          </div>
+        </div>
+
+        {/* 3. La Parte Inconscia */}
+        <div className="p-3.5 rounded-2xl bg-black/60 border border-amber-500/35 space-y-2 text-[11px] text-gray-200 leading-relaxed">
+          <strong className="text-amber-300 uppercase tracking-wider block">
+            3. La Parte &quot;Inconscia&quot; (Abitudini Quotidiane Senza Pensarci)
+          </strong>
+          <ul className="space-y-1.5 list-disc pl-5">
+            <li>
+              <strong className="text-white">Lingua sul palato &amp; respirazione nasale:</strong> appoggia la lingua in modo naturale e rilassato al palato con labbra chiuse mentre studi, cammini o guardi qualcosa; se scende, la riporti su senza stress.
+            </li>
+            <li>
+              <strong className="text-white">Check testa e spalle:</strong> ogni volta che cambi stanza, ti alzi o guardi lo schermo, allinea subito testa e spalle.
+            </li>
+            <li>
+              <strong className="text-white">Masticazione ai pasti:</strong> mastica con calma su entrambi i lati sui molari senza fretta e senza stringere i denti a vuoto.
+            </li>
+          </ul>
+        </div>
+
+        {/* 4. Masticazione sui Molari */}
+        <div className="p-3.5 rounded-2xl bg-black/65 border border-cyan-500/35 space-y-2.5 text-[11px] text-gray-200 leading-relaxed">
+          <strong className="text-cyan-300 uppercase tracking-wider block">
+            4. Masticazione sui Molari (Perché Proprio Loro &amp; Cosa Evitare)
+          </strong>
+          <ul className="space-y-1.5 list-disc pl-5">
+            <li>
+              <strong className="text-white">La leva meccanica:</strong> i molari posteriori sono vicini all&apos;articolazione temporo-mandibolare (ATM) e al massetere, quindi esprimono compressione efficiente e stabile; incisivi e canini servono a tagliare/strappare, non a macinare con forza.
+            </li>
+            <li>
+              <strong className="text-white">Equilibrio naturale ai pasti:</strong> usa i molari di <strong>entrambi i lati</strong> senza forzare un lato per forza con cibi normali consistenti (pane, carni, verdure croccanti, legumi, frutta secca/semi quando capitano), masticando lentamente (aiuta anche digestione e sazietà in deficit).
+            </li>
+            <li>
+              <strong className="text-rose-300">Da evitare assolutamente:</strong> mai serrare/digrignare a vuoto, mai oggetti durissimi o gomme per ore. <strong>Se senti dolore davanti all&apos;orecchio, click dolorosi, blocco o stanchezza anomala, fermati subito.</strong>
+            </li>
+          </ul>
+          <p className="text-emerald-200 font-semibold pt-1 border-t border-white/10">
+            Regola che chiude il cerchio: collo e masticazione rifiniscono postura, spessore e sostegno, ma il deficit calorico e i 10.000 passi fanno la parte decisiva per togliere il grasso che copre tutto.
+          </p>
         </div>
       </div>
 

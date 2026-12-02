@@ -31,7 +31,8 @@ import {
   Footprints,
   Utensils,
   Sun,
-  Pill
+  Pill,
+  Activity
 } from 'lucide-react';
 
 type ChecklistSubView = 'oggi' | 'mensile' | 'annuale' | 'cura';
@@ -48,6 +49,8 @@ function getHabitIcon(habit: ChecklistItem) {
       return <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />;
     case 'face':
       return <Sparkles className="w-4 h-4 text-teal-300 shrink-0" />;
+    case 'posture':
+      return <Activity className="w-4 h-4 text-emerald-300 shrink-0" />;
     case 'steps':
       return <Footprints className="w-4 h-4 text-lime-300 shrink-0" />;
     case 'diet':
