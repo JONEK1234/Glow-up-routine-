@@ -1,6 +1,7 @@
-import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap } from '../types';
+import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap, RoutinePlannerState } from '../types';
 import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
 import { notifyLocalStorageKeyChanged } from './cloudSync';
+import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
 
 const STORAGE_KEYS = {
   WATER: 'glowup_water_log_v1',
@@ -16,7 +17,8 @@ const STORAGE_KEYS = {
   STREAK: 'glowup_streak_v1',
   ORDINE_START_DATE: 'glowup_ordine_start_date_v1',
   USER_NOTES: 'glowup_user_notes_v1',
-  POSTURE_COMPARISON: 'glowup_posture_comparison_v1'
+  POSTURE_COMPARISON: 'glowup_posture_comparison_v1',
+  ROUTINE_PLANNER: 'glowup_routine_planner_v1'
 };
 
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
@@ -424,5 +426,74 @@ export const storageHelper = {
       localStorage.setItem(STORAGE_KEYS.POSTURE_COMPARISON, JSON.stringify(data));
       notifyLocalStorageKeyChanged('POSTURE_COMPARISON', STORAGE_KEYS.POSTURE_COMPARISON);
     } catch (e) {}
+  },
+
+  // Weekly Routine & Free-Time Planner
+  getRoutinePlannerState: (): RoutinePlannerState => {
+    const fallback: RoutinePlannerState = {
+      activities: DEFAULT_FREE_TIME_ACTIVITIES,
+      earlyUnlocks: {},
+      autoTimerEnabled: true,
+      activeTimer: null
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.ROUTINE_PLANNER);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        let activities = Array.isArray(parsed.activities)
+          ? parsed.activities
+          : DEFAULT_FREE_TIME_ACTIVITIES;
+
+        // Backfill morning_mewing & afternoon_posture starter items if migrating from earlier v1 state
+        const hasMorning = activities.some((a: any) => a?.targetSlot === 'morning_mewing');
+        const hasPosture = activities.some((a: any) => a?.targetSlot === 'afternoon_posture');
+        if (!hasMorning || !hasPosture) {
+          const existingIds = new Set(activities.map((a: any) => a?.id));
+          const missingDefaults = DEFAULT_FREE_TIME_ACTIVITIES.filter((def) => {
+            if (existingIds.has(def.id)) return false;
+            if (!hasMorning && def.targetSlot === 'morning_mewing') return true;
+            if (!hasPosture && def.targetSlot === 'afternoon_posture') return true;
+            return false;
+          });
+          activities = [...missingDefaults, ...activities];
+        }
+
+        // Discard any stale auto_* timer or already-expired timer so real clock always wins
+        let activeTimer =
+          parsed.activeTimer && typeof parsed.activeTimer === 'object' ? parsed.activeTimer : null;
+        if (activeTimer) {
+          const isLegacyAuto =
+            typeof activeTimer.id === 'string' && activeTimer.id.startsWith('auto_');
+          const isExpired =
+            activeTimer.isRunning &&
+            typeof activeTimer.endAtMs === 'number' &&
+            activeTimer.endAtMs <= Date.now();
+          if (isLegacyAuto || isExpired || activeTimer.remainingSec <= 0) {
+            activeTimer = null;
+          }
+        }
+
+        return {
+          activities,
+          earlyUnlocks:
+            parsed.earlyUnlocks && typeof parsed.earlyUnlocks === 'object'
+              ? parsed.earlyUnlocks
+              : {},
+          autoTimerEnabled:
+            typeof parsed.autoTimerEnabled === 'boolean' ? parsed.autoTimerEnabled : true,
+          activeTimer
+        };
+      }
+    } catch (e) {}
+    return fallback;
+  },
+
+  saveRoutinePlannerState: (state: RoutinePlannerState) => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.ROUTINE_PLANNER, JSON.stringify(state));
+      notifyLocalStorageKeyChanged('ROUTINE_PLANNER', STORAGE_KEYS.ROUTINE_PLANNER);
+    } catch (e) {}
   }
 };
+

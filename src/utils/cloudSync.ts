@@ -29,6 +29,7 @@ import {
   ChecklistItem,
   HabitHistoryMap,
   PostureComparisonData,
+  RoutinePlannerState,
   ShavingAngle,
   ShavingAnglePhotos,
   ShavingPhotoSlot,
@@ -36,6 +37,7 @@ import {
   WaterLog
 } from '../types';
 import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
+import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
 import { notifyAppDataUpdated } from './fullAppBackup';
 
 export type SyncStatusKind =
@@ -83,7 +85,8 @@ const APP_DATA_STORAGE_KEYS = {
   STREAK: 'glowup_streak_v1',
   ORDINE_START_DATE: 'glowup_ordine_start_date_v1',
   USER_NOTES: 'glowup_user_notes_v1',
-  POSTURE_COMPARISON: 'glowup_posture_comparison_v1'
+  POSTURE_COMPARISON: 'glowup_posture_comparison_v1',
+  ROUTINE_PLANNER: 'glowup_routine_planner_v1'
 };
 
 const POSTURE_SLOT_KEYS = [
@@ -167,7 +170,8 @@ function hasAnyExistingLocalUserData(): boolean {
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDS_HISTORY) ||
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.USER_NOTES) ||
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ORDINE_START_DATE) ||
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON)
+      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON) ||
+      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER)
   );
 }
 
@@ -365,6 +369,71 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
     ).slice(0, 100)
   );
 
+  const rawRoutinePlanner = safeJsonParse<RoutinePlannerState | null>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
+    null
+  );
+  const sourceActivities = Array.isArray(rawRoutinePlanner?.activities)
+    ? rawRoutinePlanner.activities
+    : DEFAULT_FREE_TIME_ACTIVITIES;
+  const cleanActivities = sourceActivities.slice(0, 80).map((a) =>
+    stripUndefinedDeep({
+      id: String(a.id || `act_${Date.now()}`).slice(0, 100),
+      title: String(a.title || 'Attività').slice(0, 140),
+      durationMinutes:
+        typeof a.durationMinutes === 'number'
+          ? Math.max(1, Math.min(720, Math.round(a.durationMinutes)))
+          : 30,
+      dayFilter: a.dayFilter ?? 'all',
+      targetSlot:
+        a.targetSlot === 'morning_mewing' ||
+        a.targetSlot === 'afternoon_posture' ||
+        a.targetSlot === 'free_time'
+          ? a.targetSlot
+          : 'free_time',
+      notes: a.notes ? String(a.notes).slice(0, 500) : '',
+      autoStartWhenFreeOpens: Boolean(a.autoStartWhenFreeOpens),
+      completedDates: Array.isArray(a.completedDates) ? a.completedDates.slice(-60) : []
+    })
+  );
+  const rawEarlyEntries =
+    rawRoutinePlanner?.earlyUnlocks && typeof rawRoutinePlanner.earlyUnlocks === 'object'
+      ? Object.entries(rawRoutinePlanner.earlyUnlocks)
+          .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'string')
+          .slice(-120)
+      : [];
+  const cleanEarlyUnlocks = Object.fromEntries(rawEarlyEntries);
+  const rawTimer = rawRoutinePlanner?.activeTimer;
+  const cleanActiveTimer =
+    rawTimer && typeof rawTimer === 'object' && rawTimer.id
+      ? {
+          id: String(rawTimer.id).slice(0, 120),
+          label: String(rawTimer.label || 'Timer').slice(0, 200),
+          sourceType:
+            rawTimer.sourceType === 'block' ||
+            rawTimer.sourceType === 'activity' ||
+            rawTimer.sourceType === 'auto_free'
+              ? rawTimer.sourceType
+              : ('activity' as const),
+          sourceId: String(rawTimer.sourceId || rawTimer.id).slice(0, 120),
+          durationSec: Math.max(1, Math.min(86400, Math.round(rawTimer.durationSec || 60))),
+          remainingSec: Math.max(0, Math.min(86400, Math.round(rawTimer.remainingSec || 0))),
+          isRunning: Boolean(rawTimer.isRunning),
+          startedAtMs: typeof rawTimer.startedAtMs === 'number' ? rawTimer.startedAtMs : null,
+          endAtMs: typeof rawTimer.endAtMs === 'number' ? rawTimer.endAtMs : null
+        }
+      : null;
+
+  const routinePlanner = {
+    activities: cleanActivities,
+    earlyUnlocks: cleanEarlyUnlocks,
+    autoTimerEnabled:
+      typeof rawRoutinePlanner?.autoTimerEnabled === 'boolean'
+        ? rawRoutinePlanner.autoTimerEnabled
+        : true,
+    activeTimer: cleanActiveTimer
+  };
+
   return {
     ownerId: uid,
     schemaVersion: 1,
@@ -381,7 +450,8 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
     userNotes,
     mediaLinks,
     storeProducts,
-    progressPhotos
+    progressPhotos,
+    routinePlanner
   };
 }
 
@@ -488,6 +558,21 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
           JSON.stringify(data.progressPhotos)
         );
       }
+      if (data.routinePlanner && typeof data.routinePlanner === 'object') {
+        const rp = data.routinePlanner;
+        const normalizedRp: RoutinePlannerState = {
+          activities: Array.isArray(rp.activities) ? rp.activities : [],
+          earlyUnlocks:
+            rp.earlyUnlocks && typeof rp.earlyUnlocks === 'object' ? rp.earlyUnlocks : {},
+          autoTimerEnabled:
+            typeof rp.autoTimerEnabled === 'boolean' ? rp.autoTimerEnabled : true,
+          activeTimer: rp.activeTimer && typeof rp.activeTimer === 'object' ? rp.activeTimer : null
+        };
+        window.localStorage.setItem(
+          APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER,
+          JSON.stringify(normalizedRp)
+        );
+      }
 
       if (typeof data.updatedAtMs === 'number') {
         window.localStorage.setItem(
@@ -591,6 +676,7 @@ async function pushAppStateToFirestore() {
         mediaLinks: fields.mediaLinks,
         storeProducts: fields.storeProducts,
         progressPhotos: fields.progressPhotos,
+        routinePlanner: fields.routinePlanner,
         updatedAt: serverTimestamp()
       });
     }

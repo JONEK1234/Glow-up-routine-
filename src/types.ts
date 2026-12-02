@@ -141,3 +141,91 @@ export interface ShavingBackupBundle {
   sessions: ShavingSession[];
 }
 
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type RoutineBlockCategory =
+  | 'morning'
+  | 'steps'
+  | 'school'
+  | 'study'
+  | 'gym'
+  | 'posture'
+  | 'meal'
+  | 'free'
+  | 'sleep';
+
+export interface RoutineTimerPreset {
+  label: string;
+  minutes: number;
+}
+
+export interface RoutineScheduleBlock {
+  id: string;
+  startMin: number;
+  endMin: number;
+  timeLabel: string;
+  durationLabel: string;
+  title: string;
+  focusBadge?: string;
+  category: RoutineBlockCategory;
+  notes: string;
+  highlights?: string[];
+  isFreeTime?: boolean;
+  isEarlyUnlockable?: boolean;
+  presetTimers?: RoutineTimerPreset[];
+}
+
+export interface DayRoutineProfile {
+  dayIndex: WeekdayIndex;
+  shortLabel: string;
+  fullLabel: string;
+  groupTag: string;
+  gymFocus?: string;
+  baseFreeTimeMinutes: number;
+  freeTimeSummary: string;
+  freeTimeWindowStartMin: number;
+  freeTimeWindowEndMin: number;
+  maxExtraUnlockMinutes: number;
+  blocks: RoutineScheduleBlock[];
+  importantNote?: string;
+}
+
+export type FreeTimeDayFilter =
+  | 'all'
+  | 'weekdays'
+  | 'gym_days'
+  | 'rest_days'
+  | 'weekend'
+  | WeekdayIndex;
+
+export type RoutineTargetSlot = 'morning_mewing' | 'afternoon_posture' | 'free_time';
+
+export interface FreeTimeActivity {
+  id: string;
+  title: string;
+  durationMinutes: number;
+  dayFilter: FreeTimeDayFilter;
+  targetSlot?: RoutineTargetSlot;
+  notes?: string;
+  autoStartWhenFreeOpens?: boolean;
+  completedDates?: string[];
+}
+
+export interface ActiveRoutineTimer {
+  id: string;
+  label: string;
+  sourceType: 'block' | 'activity' | 'auto_free';
+  sourceId: string;
+  durationSec: number;
+  remainingSec: number;
+  isRunning: boolean;
+  startedAtMs: number | null;
+  endAtMs: number | null;
+}
+
+export interface RoutinePlannerState {
+  activities: FreeTimeActivity[];
+  earlyUnlocks: Record<string, string>;
+  autoTimerEnabled: boolean;
+  activeTimer: ActiveRoutineTimer | null;
+}

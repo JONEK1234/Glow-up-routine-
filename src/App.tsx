@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { NavTab, LogEntry } from './types';
+import { NavTab, LogEntry, RoutinePlannerState, WeekdayIndex } from './types';
 import { logger } from './utils/logger';
 import { storageHelper } from './utils/storage';
 import { shavingPhotoDb } from './utils/shavingPhotoDb';
@@ -8,17 +8,37 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HeaderBar } from './components/HeaderBar';
 import { BottomNav } from './components/BottomNav';
 import { DebugConsole } from './components/DebugConsole';
+import {
+  WeeklyRoutineOverlay,
+  getResolvedTimerRemainingSec,
+  playSoftTimerChime
+} from './components/WeeklyRoutineOverlay';
 import { HomeRoutineTab } from './components/tabs/HomeRoutineTab';
 import { DailyChecklistTab } from './components/tabs/DailyChecklistTab';
 import { LookmaxingTab } from './components/tabs/LookmaxingTab';
 import { NoteTab } from './components/tabs/NoteTab';
 import { scrollToTop } from './utils/scrollHelper';
+import {
+  WEEKLY_ROUTINE_BY_DAY,
+  computeAutoScheduledSubSlots,
+  computeLiveDayStatus,
+  formatMinutesAsClock,
+  formatSecondsClock,
+  getBlockTargetSlot
+} from './data/weeklyRoutineData';
+import { getTodayLocalIso } from './utils/habitTracker';
+import { Clock, Moon, Pause, Play, Timer } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [streak, setStreak] = useState<number>(() => storageHelper.getStreak());
   const [dataRefreshKey, setDataRefreshKey] = useState<number>(0);
   const [isConsoleOpen, setIsConsoleOpen] = useState<boolean>(false);
+  const [isWeeklyRoutineOpen, setIsWeeklyRoutineOpen] = useState<boolean>(false);
+  const [routinePlanner, setRoutinePlanner] = useState<RoutinePlannerState>(() =>
+    storageHelper.getRoutinePlannerState()
+  );
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [logs, setLogs] = useState<LogEntry[]>(() => logger.getLogs());
 
   // Initialize offline-first Firebase cloud sync
@@ -30,18 +50,67 @@ export default function App() {
     });
   }, []);
 
-  // Sync streak when remote updates or manual restores arrive
+  // Global 1-second clock tick for live schedule tracking & timers
   useEffect(() => {
-    const syncStreak = () => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Sync streak & routine planner when remote updates or manual restores arrive
+  useEffect(() => {
+    const syncAll = () => {
       setStreak(storageHelper.getStreak());
+      setRoutinePlanner(storageHelper.getRoutinePlannerState());
     };
-    window.addEventListener('glowup-data-restored', syncStreak);
-    window.addEventListener('storage', syncStreak);
+    window.addEventListener('glowup-data-restored', syncAll);
+    window.addEventListener('storage', syncAll);
     return () => {
-      window.removeEventListener('glowup-data-restored', syncStreak);
-      window.removeEventListener('storage', syncStreak);
+      window.removeEventListener('glowup-data-restored', syncAll);
+      window.removeEventListener('storage', syncAll);
     };
   }, []);
+
+  const updateRoutinePlanner = (next: RoutinePlannerState) => {
+    setRoutinePlanner(next);
+    storageHelper.saveRoutinePlannerState(next);
+  };
+
+  // Manual countdown completion & automatic sleep-boundary guard
+  useEffect(() => {
+    const active = routinePlanner.activeTimer;
+    if (!active) return;
+
+    const nowDateObj = new Date(nowMs);
+    const todayIdx = nowDateObj.getDay() as WeekdayIndex;
+    const todayIso = getTodayLocalIso();
+    const live = computeLiveDayStatus(
+      WEEKLY_ROUTINE_BY_DAY[todayIdx],
+      nowDateObj,
+      routinePlanner.earlyUnlocks[todayIso]
+    );
+
+    // Clear auto_free timer if free time window already ended (e.g. past 21:30)
+    if (active.sourceType === 'auto_free' && !live.isInFreeTimeNow) {
+      updateRoutinePlanner({
+        ...routinePlanner,
+        activeTimer: null
+      });
+      return;
+    }
+
+    if (active.isRunning) {
+      const rem = getResolvedTimerRemainingSec(active, nowMs);
+      if (rem <= 0) {
+        playSoftTimerChime();
+        updateRoutinePlanner({
+          ...routinePlanner,
+          activeTimer: null
+        });
+      }
+    }
+  }, [nowMs, routinePlanner]);
 
   // Subscribe to live log updates
   useEffect(() => {
@@ -60,7 +129,64 @@ export default function App() {
 
   const handleDataRestored = () => {
     setStreak(storageHelper.getStreak());
+    setRoutinePlanner(storageHelper.getRoutinePlannerState());
     setDataRefreshKey((prev) => prev + 1);
+  };
+
+  const floatingTimer = routinePlanner.activeTimer;
+  const floatingRemainingSec = getResolvedTimerRemainingSec(floatingTimer, nowMs);
+
+  const nowDateObj = new Date(nowMs);
+  const todayIdx = nowDateObj.getDay() as WeekdayIndex;
+  const todayIso = getTodayLocalIso();
+  const todayProfile = WEEKLY_ROUTINE_BY_DAY[todayIdx];
+  const liveTodayStatus = computeLiveDayStatus(
+    todayProfile,
+    nowDateObj,
+    routinePlanner.earlyUnlocks[todayIso]
+  );
+
+  const currentBlockSlot = liveTodayStatus.isInFreeTimeNow
+    ? 'free_time'
+    : getBlockTargetSlot(todayProfile, liveTodayStatus.currentBlock);
+  const autoSlotSchedule = currentBlockSlot
+    ? computeAutoScheduledSubSlots(
+        todayProfile,
+        routinePlanner.activities,
+        currentBlockSlot,
+        nowDateObj,
+        routinePlanner.earlyUnlocks[todayIso]
+      )
+    : null;
+
+  const toggleFloatingTimer = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!floatingTimer) return;
+    if (floatingTimer.isRunning) {
+      updateRoutinePlanner({
+        ...routinePlanner,
+        activeTimer: {
+          ...floatingTimer,
+          isRunning: false,
+          remainingSec: floatingRemainingSec,
+          startedAtMs: null,
+          endAtMs: null
+        }
+      });
+    } else {
+      const rem = Math.max(1, floatingRemainingSec);
+      const now = Date.now();
+      updateRoutinePlanner({
+        ...routinePlanner,
+        activeTimer: {
+          ...floatingTimer,
+          isRunning: true,
+          remainingSec: rem,
+          startedAtMs: now,
+          endAtMs: now + rem * 1000
+        }
+      });
+    }
   };
 
   return (
@@ -71,9 +197,134 @@ export default function App() {
           {/* Header */}
           <HeaderBar streak={streak} dataRefreshKey={dataRefreshKey} />
 
+          {/* Compact Manual Timer Bar (only when explicitly started) */}
+          {!isWeeklyRoutineOpen && floatingTimer && (
+            <div className="px-4 pt-2">
+              <div
+                onClick={() => setIsWeeklyRoutineOpen(true)}
+                className="p-2.5 pl-3 rounded-2xl bg-[#00FFD1]/10 border border-[#00FFD1]/40 flex items-center justify-between gap-2 cursor-pointer hover:bg-[#00FFD1]/15 transition-all"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Timer className="w-4 h-4 text-[#00FFD1] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold text-white truncate">
+                      {floatingTimer.label}
+                    </p>
+                    <span className="font-mono tabular-nums text-xs font-black text-[#00FFD1]">
+                      {formatSecondsClock(floatingRemainingSec)}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleFloatingTimer}
+                  aria-label={floatingTimer.isRunning ? 'Pausa timer' : 'Riprendi timer'}
+                  className="w-9 h-9 rounded-xl bg-[#00FFD1] text-black flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  {floatingTimer.isRunning ? (
+                    <Pause className="w-4 h-4" />
+                  ) : (
+                    <Play className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Always-Live Automatic Time-Slot Strip (no clicks needed) */}
+          {!isWeeklyRoutineOpen && !floatingTimer && (
+            <div className="px-4 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsWeeklyRoutineOpen(true)}
+                className={`w-full text-left p-2.5 px-3 rounded-2xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                  liveTodayStatus.isInFreeTimeNow
+                    ? 'bg-emerald-500/10 border-emerald-400/40 hover:bg-emerald-500/15'
+                    : liveTodayStatus.isSleepingNow
+                    ? 'bg-indigo-950/35 border-indigo-400/35 hover:bg-indigo-950/50'
+                    : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.07]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {liveTodayStatus.isSleepingNow ? (
+                    <Moon className="w-4 h-4 text-indigo-300 shrink-0" />
+                  ) : (
+                    <Clock
+                      className={`w-4 h-4 shrink-0 ${
+                        liveTodayStatus.isInFreeTimeNow ? 'text-emerald-300' : 'text-[#00FFD1]'
+                      }`}
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p
+                      className={`text-[11px] font-extrabold truncate ${
+                        liveTodayStatus.isInFreeTimeNow
+                          ? 'text-emerald-200'
+                          : liveTodayStatus.isSleepingNow
+                          ? 'text-indigo-200'
+                          : 'text-white'
+                      }`}
+                    >
+                      {liveTodayStatus.isInFreeTimeNow
+                        ? `Tempo Libero ORA · ti restano ${liveTodayStatus.remainingMinutesRightNow} min`
+                        : liveTodayStatus.isSleepingNow
+                        ? `Sonno & Recupero (${liveTodayStatus.currentBlock?.timeLabel || '21:30–06:00'})`
+                        : autoSlotSchedule?.activeItem
+                        ? autoSlotSchedule.activeItem.activity.title
+                        : liveTodayStatus.currentBlock?.title || 'Routine Attiva'}
+                    </p>
+                    <p className="text-[10px] text-gray-300 truncate">
+                      {liveTodayStatus.isInFreeTimeNow
+                        ? `${
+                            autoSlotSchedule?.activeItem
+                              ? `Ora: ${autoSlotSchedule.activeItem.activity.title} · `
+                              : ''
+                          }fino alle ${formatMinutesAsClock(
+                            liveTodayStatus.currentFreeEndMin ?? todayProfile.freeTimeWindowEndMin
+                          )}`
+                        : liveTodayStatus.isSleepingNow
+                        ? `Tempo libero concluso alle ${formatMinutesAsClock(
+                            todayProfile.freeTimeWindowEndMin
+                          )} · riposa fino alle ${formatMinutesAsClock(
+                            todayProfile.blocks[0]?.startMin ?? 360
+                          )}`
+                        : autoSlotSchedule?.activeItem
+                        ? `Fascia ${autoSlotSchedule.activeItem.timeRangeLabel} · restano ${autoSlotSchedule.activeItem.remainingMinutes} min`
+                        : `Fascia ${liveTodayStatus.currentBlock?.timeLabel || '--:--'}`}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`font-mono tabular-nums text-xs font-black shrink-0 ${
+                    liveTodayStatus.isInFreeTimeNow
+                      ? 'text-emerald-300'
+                      : liveTodayStatus.isSleepingNow
+                      ? 'text-indigo-300'
+                      : 'text-[#00FFD1]'
+                  }`}
+                >
+                  -
+                  {formatSecondsClock(
+                    liveTodayStatus.isInFreeTimeNow &&
+                      liveTodayStatus.secondsRemainingInFreeTime !== null
+                      ? liveTodayStatus.secondsRemainingInFreeTime
+                      : autoSlotSchedule?.activeItem
+                      ? autoSlotSchedule.activeItem.remainingSeconds
+                      : liveTodayStatus.secondsRemainingInCurrentBlock
+                  )}
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* Main Content Area */}
           <main className="flex-1 px-4 py-2">
-            {activeTab === 'home' && <HomeRoutineTab onDataRestored={handleDataRestored} />}
+            {activeTab === 'home' && (
+              <HomeRoutineTab
+                onDataRestored={handleDataRestored}
+                onOpenWeeklyRoutine={() => setIsWeeklyRoutineOpen(true)}
+              />
+            )}
             {activeTab === 'checklist' && <DailyChecklistTab key={dataRefreshKey} />}
             {activeTab === 'lookmaxing' && <LookmaxingTab key={dataRefreshKey} />}
             {activeTab === 'note' && <NoteTab key={dataRefreshKey} />}
@@ -83,6 +334,16 @@ export default function App() {
           <BottomNav
             activeTab={activeTab}
             onSelectTab={setActiveTab}
+            onLongPressHome={() => setIsWeeklyRoutineOpen(true)}
+          />
+
+          {/* Weekly Routine & Free-Time Hub (Hold Routine Tab) */}
+          <WeeklyRoutineOverlay
+            isOpen={isWeeklyRoutineOpen}
+            onClose={() => setIsWeeklyRoutineOpen(false)}
+            planner={routinePlanner}
+            onChangePlanner={updateRoutinePlanner}
+            nowMs={nowMs}
           />
 
           {/* Live Debug Console Modal */}

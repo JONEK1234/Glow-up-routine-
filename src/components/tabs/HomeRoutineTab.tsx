@@ -7,9 +7,13 @@ import { DynamicStretchingView } from './DynamicStretchingView';
 
 interface HomeRoutineTabProps {
   onDataRestored?: () => void;
+  onOpenWeeklyRoutine?: () => void;
 }
 
-export const HomeRoutineTab: React.FC<HomeRoutineTabProps> = ({ onDataRestored }) => {
+export const HomeRoutineTab: React.FC<HomeRoutineTabProps> = ({
+  onDataRestored,
+  onOpenWeeklyRoutine
+}) => {
   // Water state
   const [water, setWater] = useState<WaterLog>(() => storageHelper.getWaterLog());
   const [waterInput, setWaterInput] = useState<string>('');
@@ -700,6 +704,19 @@ export const HomeRoutineTab: React.FC<HomeRoutineTabProps> = ({ onDataRestored }
         <p className="text-xs text-gray-400 mt-1 leading-relaxed font-medium">
           Segui la sequenza consigliata della mattina e mantieni la disciplina durante la giornata.
         </p>
+        {onOpenWeeklyRoutine && (
+          <button
+            type="button"
+            onClick={onOpenWeeklyRoutine}
+            className="mt-3 w-full min-h-[44px] px-3.5 rounded-2xl bg-[#00FFD1]/10 hover:bg-[#00FFD1]/20 border border-[#00FFD1]/35 text-xs font-extrabold text-[#00FFD1] flex items-center justify-between gap-2 transition-all active:scale-95 cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>Schema Orari, Tempo Libero &amp; Timer Automatico</span>
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0" />
+          </button>
+        )}
       </div>
 
       {/* BACKUP UNIVERSALE DATI ALL'INIZIO: SCARICA DATI & CARICA DATI */}

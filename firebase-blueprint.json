@@ -109,6 +109,10 @@
         "progressPhotos": {
           "type": "array"
         },
+        "routinePlanner": {
+          "type": "object",
+          "description": "Synchronized weekly free-time activities, early step unlocks, and live timer preferences."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

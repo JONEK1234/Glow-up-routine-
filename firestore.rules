@@ -68,6 +68,28 @@ service cloud.firestore {
         && (wl.history.size() == 0 || wl.history[0] is map);
     }
 
+    function isValidRoutinePlanner(rp) {
+      return rp is map
+        && rp.keys().hasAll(['activities', 'earlyUnlocks', 'autoTimerEnabled'])
+        && rp.keys().hasOnly(['activities', 'earlyUnlocks', 'autoTimerEnabled', 'activeTimer'])
+        && rp.activities is list && rp.activities.size() <= 80
+        && (rp.activities.size() == 0 || rp.activities[0] is map)
+        && rp.earlyUnlocks is map && rp.earlyUnlocks.size() <= 180
+        && rp.autoTimerEnabled is bool
+        && (!('activeTimer' in rp) || rp.activeTimer == null || (
+          rp.activeTimer is map
+          && rp.activeTimer.keys().hasAll(['id', 'label', 'sourceType', 'sourceId', 'durationSec', 'remainingSec', 'isRunning'])
+          && rp.activeTimer.keys().hasOnly(['id', 'label', 'sourceType', 'sourceId', 'durationSec', 'remainingSec', 'isRunning', 'startedAtMs', 'endAtMs'])
+          && rp.activeTimer.id is string && rp.activeTimer.id.size() <= 120
+          && rp.activeTimer.label is string && rp.activeTimer.label.size() <= 200
+          && rp.activeTimer.sourceType in ['block', 'activity', 'auto_free']
+          && rp.activeTimer.sourceId is string && rp.activeTimer.sourceId.size() <= 120
+          && rp.activeTimer.durationSec is number && rp.activeTimer.durationSec >= 1 && rp.activeTimer.durationSec <= 86400
+          && rp.activeTimer.remainingSec is number && rp.activeTimer.remainingSec >= 0 && rp.activeTimer.remainingSec <= 86400
+          && rp.activeTimer.isRunning is bool
+        ));
+    }
+
     function isValidUserAppState(data, userId) {
       return data.keys().hasAll([
           'ownerId', 'schemaVersion', 'deviceId', 'updatedAtMs',
@@ -81,6 +103,7 @@ service cloud.firestore {
           'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
           'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
           'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+          'routinePlanner',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
@@ -105,6 +128,7 @@ service cloud.firestore {
         && (data.storeProducts.size() == 0 || data.storeProducts[0] is map)
         && data.progressPhotos is list && data.progressPhotos.size() <= 100
         && (data.progressPhotos.size() == 0 || data.progressPhotos[0] is map)
+        && (!('routinePlanner' in data) || isValidRoutinePlanner(data.routinePlanner))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -206,6 +230,7 @@ service cloud.firestore {
             'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
             'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
             'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+            'routinePlanner',
             'updatedAt'
           ]);
         allow delete: if false;
