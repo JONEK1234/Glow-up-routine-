@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ActiveRoutineTimer,
   FreeTimeActivity,
@@ -13,6 +13,8 @@ import {
   WEEKLY_ROUTINE_BY_DAY,
   WEEKLY_SUMMARY_ROWS,
   SUNDAY_SLEEP_IMPACT_POINTS,
+  MORNING_EVENING_WHEEL,
+  PILLOWCASE_ROTATION_CYCLE,
   computeAutoScheduledSubSlots,
   computeEarlyUnlockBonusMinutes,
   computeLiveDayStatus,
@@ -44,7 +46,9 @@ import {
   Zap,
   Edit3,
   CheckCircle2,
-  ChevronRight
+  ChevronRight,
+  Droplets,
+  RefreshCw
 } from 'lucide-react';
 
 interface WeeklyRoutineOverlayProps {
@@ -53,6 +57,7 @@ interface WeeklyRoutineOverlayProps {
   planner: RoutinePlannerState;
   onChangePlanner: (next: RoutinePlannerState) => void;
   nowMs: number;
+  focusCurrentToken?: number;
 }
 
 type OverlaySectionTab = 'day' | 'freetime' | 'summary';
@@ -137,7 +142,8 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
   onClose,
   planner,
   onChangePlanner,
-  nowMs
+  nowMs,
+  focusCurrentToken = 0
 }) => {
   const nowDate = useMemo(() => new Date(nowMs), [nowMs]);
   const todayIndex = nowDate.getDay() as WeekdayIndex;
@@ -146,6 +152,11 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
   const [selectedDay, setSelectedDay] = useState<WeekdayIndex>(todayIndex);
   const [sectionTab, setSectionTab] = useState<OverlaySectionTab>('day');
   const [slotFilter, setSlotFilter] = useState<SlotFilterValue>('free_time');
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [jumpSeq, setJumpSeq] = useState<number>(0);
+  const [pendingScrollMode, setPendingScrollMode] = useState<'auto' | 'timer'>('auto');
+  const [flashTargetKey, setFlashTargetKey] = useState<string | null>(null);
 
   // Activity form state
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
@@ -157,25 +168,182 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
   const [formNotes, setFormNotes] = useState('');
   const [showOtherDaysActivities, setShowOtherDaysActivities] = useState(false);
 
-  // Sync selectedDay to today automatically every time the modal opens
+  const jumpToCurrentActivity = (mode: 'auto' | 'timer' = 'auto') => {
+    const openDate = new Date();
+    const openDay = openDate.getDay() as WeekdayIndex;
+    const openIso = getTodayLocalIso();
+    const openProfile = WEEKLY_ROUTINE_BY_DAY[openDay];
+    const openLive = computeLiveDayStatus(
+      openProfile,
+      openDate,
+      planner.earlyUnlocks[openIso]
+    );
+    const activeSlot = openLive.isInFreeTimeNow
+      ? 'free_time'
+      : getBlockTargetSlot(openProfile, openLive.currentBlock);
+
+    setSelectedDay(openDay);
+    setSlotFilter(activeSlot ?? 'free_time');
+
+    const currentTimer = planner.activeTimer;
+    if (mode === 'timer' && currentTimer?.sourceType === 'activity') {
+      const slotItems = activeSlot
+        ? computeAutoScheduledSubSlots(
+            openProfile,
+            planner.activities,
+            activeSlot,
+            openDate,
+            planner.earlyUnlocks[openIso]
+          ).items
+        : [];
+      const foundInDay = slotItems.some((item) => item.activity.id === currentTimer.sourceId);
+      if (foundInDay) {
+        setSectionTab('day');
+      } else {
+        const matchedAct = planner.activities.find((a) => a.id === currentTimer.sourceId);
+        if (matchedAct) {
+          setSlotFilter(getActivityTargetSlot(matchedAct));
+        } else {
+          setSlotFilter('all');
+        }
+        setSectionTab('freetime');
+      }
+    } else {
+      setSectionTab('day');
+    }
+
+    setPendingScrollMode(mode);
+    setJumpSeq((seq) => seq + 1);
+  };
+
+  // Sync selectedDay to today & jump directly to current activity when opened
   useEffect(() => {
     if (isOpen) {
-      const openDate = new Date();
-      const openDay = openDate.getDay() as WeekdayIndex;
-      setSelectedDay(openDay);
-      setSectionTab('day');
-      const openProfile = WEEKLY_ROUTINE_BY_DAY[openDay];
-      const openLive = computeLiveDayStatus(
-        openProfile,
-        openDate,
-        planner.earlyUnlocks[getTodayLocalIso()]
-      );
-      const activeSlot = openLive.isInFreeTimeNow
-        ? 'free_time'
-        : getBlockTargetSlot(openProfile, openLive.currentBlock);
-      setSlotFilter(activeSlot ?? 'free_time');
+      jumpToCurrentActivity(planner.activeTimer ? 'timer' : 'auto');
+    } else {
+      setFlashTargetKey(null);
     }
-  }, [isOpen, planner.earlyUnlocks]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, focusCurrentToken]);
+
+  // Smoothly scroll directly to the active block / sub-activity card after view updates
+  useEffect(() => {
+    if (!isOpen || jumpSeq === 0) return;
+
+    let rafId = 0;
+    let timeoutId = 0;
+    let verifyTimeoutId = 0;
+    let clearFlashId = 0;
+
+    const executeScroll = () => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+
+      const curDate = new Date();
+      const curDay = curDate.getDay() as WeekdayIndex;
+      const curIso = getTodayLocalIso();
+      const curProfile = WEEKLY_ROUTINE_BY_DAY[curDay];
+      const curLive = computeLiveDayStatus(curProfile, curDate, planner.earlyUnlocks[curIso]);
+      const curSlot: RoutineTargetSlot | null = curLive.isInFreeTimeNow
+        ? 'free_time'
+        : getBlockTargetSlot(curProfile, curLive.currentBlock);
+      const curAuto = curSlot
+        ? computeAutoScheduledSubSlots(
+            curProfile,
+            planner.activities,
+            curSlot,
+            curDate,
+            planner.earlyUnlocks[curIso]
+          )
+        : null;
+
+      let targetEl: HTMLElement | null = null;
+      let targetKey: string | null = null;
+      const nodes = Array.from(
+        container.querySelectorAll('[data-subslot-id], [data-activity-id], [data-block-id]')
+      ) as HTMLElement[];
+
+      const curTimer = planner.activeTimer;
+      if (pendingScrollMode === 'timer' && curTimer) {
+        if (curTimer.sourceType === 'activity') {
+          targetEl =
+            nodes.find((n) => n.getAttribute('data-subslot-id') === curTimer.sourceId) ||
+            nodes.find((n) => n.getAttribute('data-activity-id') === curTimer.sourceId) ||
+            null;
+          targetKey = targetEl ? curTimer.sourceId : null;
+        } else {
+          targetEl =
+            nodes.find((n) => n.getAttribute('data-block-id') === curTimer.sourceId) || null;
+          targetKey = targetEl ? curTimer.sourceId : null;
+        }
+      }
+
+      if (!targetEl) {
+        const activeSubId = curAuto?.activeItem?.activity.id;
+        if (activeSubId) {
+          targetEl = nodes.find((n) => n.getAttribute('data-subslot-id') === activeSubId) || null;
+          if (targetEl) targetKey = activeSubId;
+        }
+      }
+
+      if (!targetEl) {
+        const freeBlockId = curLive.isInFreeTimeNow
+          ? curProfile.blocks.find((b) => b.isFreeTime)?.id
+          : undefined;
+        const blockIdToFind = curLive.currentBlock?.id || freeBlockId;
+        if (blockIdToFind) {
+          targetEl =
+            nodes.find((n) => n.getAttribute('data-block-id') === blockIdToFind) ||
+            (freeBlockId
+              ? nodes.find((n) => n.getAttribute('data-block-id') === freeBlockId) || null
+              : null);
+          if (targetEl) targetKey = targetEl.getAttribute('data-block-id');
+        }
+      }
+
+      if (targetEl) {
+        const computeTopAlign = () => {
+          const containerRect = container.getBoundingClientRect();
+          const elRect = targetEl!.getBoundingClientRect();
+          const offsetInside = elRect.top - containerRect.top + container.scrollTop;
+          const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+          return Math.min(maxScroll, Math.max(0, offsetInside - 8));
+        };
+
+        const desiredTop = computeTopAlign();
+        container.scrollTo({
+          top: desiredTop,
+          behavior: 'smooth'
+        });
+
+        verifyTimeoutId = window.setTimeout(() => {
+          const updatedTop = computeTopAlign();
+          if (Math.abs(container.scrollTop - updatedTop) > 24) {
+            container.scrollTop = updatedTop;
+          }
+        }, 220);
+
+        if (targetKey) {
+          setFlashTargetKey(targetKey);
+          clearFlashId = window.setTimeout(() => {
+            setFlashTargetKey(null);
+          }, 2000);
+        }
+      }
+    };
+
+    rafId = window.requestAnimationFrame(() => {
+      timeoutId = window.setTimeout(executeScroll, 50);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timeoutId);
+      window.clearTimeout(verifyTimeoutId);
+      window.clearTimeout(clearFlashId);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, jumpSeq]);
 
   if (!isOpen) return null;
 
@@ -347,21 +515,35 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
     });
   };
 
-  // Early steps unlock handler (Mar/Gio, Sab, Dom)
-  const hasEarlyUnlockableBlock = profile.blocks.some((b) => b.isEarlyUnlockable);
+  // Universal "Inizia Riposo" early-rest handler (works on any day up to bedtime)
+  const realTodayUnlockHhMm = planner.earlyUnlocks[todayIso];
+  const nowHhMmStr = `${String(nowDate.getHours()).padStart(2, '0')}:${String(
+    nowDate.getMinutes()
+  ).padStart(2, '0')}`;
+  const potentialEarlyBonusMinutes = computeEarlyUnlockBonusMinutes(todayProfile, nowHhMmStr);
+  const todayEarlyRestBonusMinutes = computeEarlyUnlockBonusMinutes(
+    todayProfile,
+    realTodayUnlockHhMm
+  );
+
   const handleToggleEarlyUnlock = () => {
-    if (!isViewingToday) return;
+    const freshNow = new Date();
+    const freshTodayIso = getTodayLocalIso();
     const nextUnlocks = { ...planner.earlyUnlocks };
-    if (nextUnlocks[todayIso]) {
-      delete nextUnlocks[todayIso];
+    if (nextUnlocks[freshTodayIso]) {
+      delete nextUnlocks[freshTodayIso];
     } else {
-      const hh = String(nowDate.getHours()).padStart(2, '0');
-      const mm = String(nowDate.getMinutes()).padStart(2, '0');
-      nextUnlocks[todayIso] = `${hh}:${mm}`;
+      const hh = String(freshNow.getHours()).padStart(2, '0');
+      const mm = String(freshNow.getMinutes()).padStart(2, '0');
+      nextUnlocks[freshTodayIso] = `${hh}:${mm}`;
     }
     onChangePlanner({
       ...planner,
-      earlyUnlocks: nextUnlocks
+      earlyUnlocks: nextUnlocks,
+      activeTimer:
+        planner.activeTimer?.sourceType === 'auto_free' && !nextUnlocks[freshTodayIso]
+          ? null
+          : planner.activeTimer
     });
   };
 
@@ -546,7 +728,13 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                 <button
                   key={dayIdx}
                   type="button"
-                  onClick={() => setSelectedDay(dayIdx)}
+                  onClick={() => {
+                    setSelectedDay(dayIdx);
+                    setFlashTargetKey(null);
+                    window.requestAnimationFrame(() => {
+                      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                    });
+                  }}
                   className={`min-h-[46px] rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer relative px-1 ${
                     isSelected
                       ? 'bg-[#00FFD1]/15 text-[#00FFD1] border border-[#00FFD1]/50 shadow-neon'
@@ -571,7 +759,11 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
         <div className="px-4 py-3 border-b border-white/10 bg-gradient-to-br from-slate-900/90 via-[#0B0F17] to-cyan-950/30 shrink-0 space-y-2.5">
           {activeTimer ? (
             <div className="p-3 rounded-2xl bg-black/50 border border-[#00FFD1]/40 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => jumpToCurrentActivity('timer')}
+                className="w-full text-left flex items-start justify-between gap-2 cursor-pointer group"
+              >
                 <div className="min-w-0">
                   <div className="text-[10px] font-bold text-[#00FFD1] uppercase tracking-wider flex items-center gap-1.5">
                     <Timer className="w-3.5 h-3.5 shrink-0" />
@@ -579,11 +771,11 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                       {resolvedRemainingSec === 0
                         ? 'Timer Completato'
                         : activeTimer.isRunning
-                        ? 'Timer in Corso'
-                        : 'Timer in Pausa'}
+                        ? 'Timer in Corso · Tocca per andare'
+                        : 'Timer in Pausa · Tocca per andare'}
                     </span>
                   </div>
-                  <p className="text-xs font-extrabold text-white truncate mt-0.5">
+                  <p className="text-xs font-extrabold text-white truncate mt-0.5 group-hover:text-[#00FFD1] transition-colors">
                     {activeTimer.label}
                   </p>
                 </div>
@@ -594,7 +786,7 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                 >
                   {formatSecondsClock(resolvedRemainingSec)}
                 </span>
-              </div>
+              </button>
 
               <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div
@@ -647,13 +839,15 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
               </div>
             </div>
           ) : (
-            <div
-              className={`p-3 rounded-2xl border space-y-2 ${
+            <button
+              type="button"
+              onClick={() => jumpToCurrentActivity('auto')}
+              className={`w-full text-left p-3 rounded-2xl border space-y-2 cursor-pointer transition-all active:scale-[0.99] ${
                 liveStatus.isInFreeTimeNow
-                  ? 'bg-emerald-500/10 border-emerald-400/45'
+                  ? 'bg-emerald-500/10 border-emerald-400/45 hover:bg-emerald-500/15'
                   : liveStatus.isSleepingNow
-                  ? 'bg-indigo-950/35 border-indigo-400/35'
-                  : 'bg-white/[0.04] border-white/10'
+                  ? 'bg-indigo-950/35 border-indigo-400/35 hover:bg-indigo-950/50'
+                  : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.07]'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -687,8 +881,12 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                   <p className="text-xs font-extrabold text-white truncate mt-0.5">
                     {liveStatus.isInFreeTimeNow
                       ? heroAutoSlotData?.activeItem
-                        ? `Restano ${liveStatus.remainingMinutesRightNow} min · ${heroAutoSlotData.activeItem.activity.title}`
-                        : `In questo momento ti restano ${liveStatus.remainingMinutesRightNow} min`
+                        ? `Restano ${formatMinutesAsDuration(
+                            liveStatus.remainingMinutesRightNow
+                          )} · ${heroAutoSlotData.activeItem.activity.title}`
+                        : `Riposo attivo · restano ${formatMinutesAsDuration(
+                            liveStatus.remainingMinutesRightNow
+                          )}`
                       : liveStatus.isSleepingNow
                       ? `Tempo libero terminato alle ${formatMinutesAsClock(
                           todayProfile.freeTimeWindowEndMin
@@ -794,17 +992,72 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                 </span>
 
                 <span className="text-[10px] font-bold text-[#00FFD1] shrink-0">
-                  Ora reale
+                  Vai ora ↓
                 </span>
               </div>
-            </div>
+            </button>
           )}
+
+          {/* Universal "Inizia Riposo" Action (works independently of fixed slots until bedtime) */}
+          {!liveStatus.isSleepingNow &&
+            !liveStatus.hasFreeTimePassedToday &&
+            (!liveStatus.isInFreeTimeNow || Boolean(realTodayUnlockHhMm)) && (
+              <div className="flex items-center gap-2">
+                {realTodayUnlockHhMm ? (
+                  <div className="w-full px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-extrabold text-emerald-200 truncate">
+                        Riposo avviato alle {realTodayUnlockHhMm} fino alle{' '}
+                        {formatMinutesAsClock(todayProfile.freeTimeWindowEndMin)}
+                      </p>
+                      <p className="text-[10px] font-semibold text-emerald-300/90">
+                        {todayEarlyRestBonusMinutes > 0
+                          ? `+${formatMinutesAsDuration(
+                              todayEarlyRestBonusMinutes
+                            )} aggiunti · restano ${formatMinutesAsDuration(
+                              liveStatus.remainingMinutesRightNow
+                            )}`
+                          : `Restano ${formatMinutesAsDuration(liveStatus.remainingMinutesRightNow)}`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleToggleEarlyUnlock}
+                      className="min-h-[36px] px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
+                    >
+                      Annulla
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleToggleEarlyUnlock}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Zap className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      Inizia Riposo ORA · fino alle{' '}
+                      {formatMinutesAsClock(todayProfile.freeTimeWindowEndMin)}
+                      {potentialEarlyBonusMinutes > 0
+                        ? ` (+${formatMinutesAsDuration(potentialEarlyBonusMinutes)})`
+                        : ''}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
 
           {/* Section Switcher Tabs */}
           <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
-              onClick={() => setSectionTab('day')}
+              onClick={() => {
+                setSectionTab('day');
+                setFlashTargetKey(null);
+                window.requestAnimationFrame(() => {
+                  scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+              }}
               className={`min-h-[40px] rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
                 sectionTab === 'day'
                   ? 'bg-white text-black shadow-md'
@@ -839,7 +1092,10 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
         </div>
 
         {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5 pb-10">
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 space-y-3.5 pb-32"
+        >
           {/* TAB 1: SCHEDULE OF SELECTED DAY */}
           {sectionTab === 'day' && (
             <>
@@ -865,7 +1121,7 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                     </span>
                     <span className="text-sm font-black text-emerald-300 font-mono tabular-nums">
                       {isViewingToday && liveStatus.isInFreeTimeNow
-                        ? `${liveStatus.remainingMinutesRightNow} min`
+                        ? formatMinutesAsDuration(liveStatus.remainingMinutesRightNow)
                         : isViewingToday && liveStatus.hasFreeTimePassedToday
                         ? '0 min'
                         : formatMinutesAsDuration(effectiveAvailableFreeMinutes)}
@@ -875,32 +1131,46 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
 
                 <p className="text-xs text-gray-300 leading-relaxed">{profile.freeTimeSummary}</p>
 
-                {earlyBonusMinutes > 0 && (
-                  <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-[11px] text-emerald-200 font-bold flex items-center justify-between">
-                    <span>
-                      Passi chiusi alle {todayEarlyUnlockHhMm}: +{formatMinutesAsDuration(earlyBonusMinutes)}{' '}
-                      sbloccati!
-                    </span>
+                {profile.pillowcaseRule && (
+                  <div
+                    className={`p-2.5 rounded-xl border space-y-1 ${
+                      profile.pillowcaseRule.isChangeDay
+                        ? 'bg-cyan-500/12 border-cyan-400/45'
+                        : 'bg-black/35 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            profile.pillowcaseRule.isChangeDay ? 'text-[#00FFD1]' : 'text-cyan-300'
+                          }`}
+                        />
+                        <span className="text-[11px] font-extrabold text-white truncate">
+                          {profile.pillowcaseRule.pillowcaseName} · {profile.pillowcaseRule.nightProgress}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold shrink-0 ${
+                          profile.pillowcaseRule.isChangeDay ? 'text-[#00FFD1]' : 'text-gray-400'
+                        }`}
+                      >
+                        {profile.pillowcaseRule.durationLabel}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-gray-200 leading-snug">
+                      {profile.pillowcaseRule.actionText}
+                    </p>
                   </div>
                 )}
 
-                {isViewingToday && hasEarlyUnlockableBlock && (
-                  <button
-                    type="button"
-                    onClick={handleToggleEarlyUnlock}
-                    className={`w-full min-h-[44px] px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer border ${
-                      todayEarlyUnlockHhMm
-                        ? 'bg-white/10 border-white/20 text-gray-200 hover:bg-white/15'
-                        : 'bg-emerald-500 hover:bg-emerald-400 border-emerald-400 text-black shadow-lg shadow-emerald-500/20'
-                    }`}
-                  >
-                    <Zap className="w-4 h-4 shrink-0" />
+                {earlyBonusMinutes > 0 && (
+                  <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-[11px] text-emerald-200 font-bold flex items-center justify-between">
                     <span>
-                      {todayEarlyUnlockHhMm
-                        ? `Annulla sblocco anticipato (${todayEarlyUnlockHhMm})`
-                        : 'Ho chiuso i 10.000 passi ora → Sblocca Tempo Libero!'}
+                      Riposo avviato alle {todayEarlyUnlockHhMm}: +{formatMinutesAsDuration(earlyBonusMinutes)}{' '}
+                      aggiunti fino alle {formatMinutesAsClock(profile.freeTimeWindowEndMin)}!
                     </span>
-                  </button>
+                  </div>
                 )}
               </div>
 
@@ -921,10 +1191,15 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                   return (
                     <div
                       key={block.id}
+                      data-block-id={block.id}
                       className={`p-3.5 rounded-2xl border transition-all space-y-2 ${getBlockCategoryStyle(
                         block,
                         isCurrent
-                      )}`}
+                      )} ${
+                        flashTargetKey === block.id
+                          ? 'ring-2 ring-[#00FFD1] shadow-lg shadow-[#00FFD1]/25'
+                          : ''
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1010,12 +1285,17 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                             return (
                               <div
                                 key={item.activity.id}
+                                data-subslot-id={item.activity.id}
                                 className={`px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-all ${
                                   isSubActive
                                     ? 'bg-[#00FFD1]/15 border-[#00FFD1]/50'
                                     : isSubPast
                                     ? 'bg-black/30 border-white/5 opacity-65'
                                     : 'bg-black/40 border-white/10'
+                                } ${
+                                  flashTargetKey === item.activity.id
+                                    ? 'ring-2 ring-[#00FFD1] shadow-lg shadow-[#00FFD1]/25'
+                                    : ''
                                 }`}
                               >
                                 <div className="flex items-center gap-2 min-w-0">
@@ -1146,9 +1426,9 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                     </span>
                     <h3 className="text-base font-black text-white font-mono tabular-nums">
                       {isViewingToday && liveStatus.isInFreeTimeNow
-                        ? `${liveStatus.remainingMinutesRightNow} min (${formatSecondsClock(
-                            liveStatus.secondsRemainingInFreeTime ?? 0
-                          )})`
+                        ? `${formatMinutesAsDuration(
+                            liveStatus.remainingMinutesRightNow
+                          )} (${formatSecondsClock(liveStatus.secondsRemainingInFreeTime ?? 0)})`
                         : isViewingToday && liveStatus.hasFreeTimePassedToday
                         ? '0 min rimasti (ora sonno)'
                         : `${formatMinutesAsDuration(effectiveAvailableFreeMinutes)} disponibili`}
@@ -1446,6 +1726,7 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                     return (
                       <div
                         key={act.id}
+                        data-activity-id={act.id}
                         className={`p-3.5 rounded-2xl border transition-all space-y-2.5 ${
                           doneToday
                             ? 'bg-emerald-500/10 border-emerald-500/35'
@@ -1454,6 +1735,10 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                             : isPastByClock
                             ? 'bg-white/[0.02] border-white/10 opacity-75'
                             : 'bg-white/[0.04] border-white/10'
+                        } ${
+                          flashTargetKey === act.id
+                            ? 'ring-2 ring-[#00FFD1] shadow-lg shadow-[#00FFD1]/25'
+                            : ''
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
@@ -1693,6 +1978,94 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                         <span>{pt.title}</span>
                       </div>
                       <p className="text-[11px] text-gray-300 leading-relaxed">{pt.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Morning & Evening Wheel */}
+              <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-500/35 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <Sun className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
+                      Regola Pratica Mattina &amp; Sera
+                    </span>
+                    <h3 className="text-sm font-black text-white">
+                      La &ldquo;Ruota&rdquo; Mattina (06:00–08:00) &amp; Doccia Sera
+                    </h3>
+                    <p className="text-xs text-amber-100/80 mt-0.5 leading-relaxed">
+                      Zero docce al mattino, vestizione pesante immediata, esercizi in piedi e
+                      passi fin da subito; doccia solo la sera per dormire caldo e pulito.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {MORNING_EVENING_WHEEL.map((step) => (
+                    <div
+                      key={step.title}
+                      className={`p-3 rounded-xl border space-y-1 ${
+                        step.phase === 'evening'
+                          ? 'bg-cyan-950/25 border-cyan-500/30'
+                          : 'bg-black/40 border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                          {step.phase === 'evening' ? (
+                            <Droplets className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                          ) : (
+                            <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                          )}
+                          <span>{step.title}</span>
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-[#00FFD1] shrink-0">
+                          {step.timeTag}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-300 leading-relaxed">{step.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3-Pillowcase Weekly Rotation */}
+              <div className="p-4 rounded-2xl bg-cyan-950/25 border border-cyan-400/35 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <RefreshCw className="w-5 h-5 text-[#00FFD1] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#00FFD1] block">
+                      Igiene Viso &amp; Capelli · Ciclo 2–3 Notti
+                    </span>
+                    <h3 className="text-sm font-black text-white">
+                      Giro Federe Settimanale (3 Federe · 7 Notti)
+                    </h3>
+                    <p className="text-xs text-cyan-100/80 mt-0.5 leading-relaxed">
+                      Ogni federa dura al massimo 2–3 notti e si cambia sempre dopo la doccia
+                      serale di Domenica, Mercoledì (post-Pull) e Venerdì (post-Gambe).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {PILLOWCASE_ROTATION_CYCLE.map((entry) => (
+                    <div
+                      key={entry.pillowcase}
+                      className="p-3 rounded-xl bg-black/40 border border-white/10 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-white">
+                          {entry.pillowcase}
+                        </span>
+                        <span className="text-[11px] font-bold text-[#00FFD1]">
+                          {entry.nightsCount}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-bold text-cyan-300">{entry.daysCovered}</p>
+                      <p className="text-[11px] text-gray-300 leading-relaxed">
+                        {entry.changeTiming}
+                      </p>
                     </div>
                   ))}
                 </div>

@@ -24,6 +24,20 @@ const buildGymDayBlocks = (dayIndex: 1 | 3 | 5): RoutineScheduleBlock[] => {
       ? 'Allenamento Pull (dorso, bicipiti, deltoidi posteriori) + Core + 35–40 min camminata finale.'
       : 'Allenamento Gambe (quadricipiti, femorali, polpacci/glutei) + 35–40 min camminata finale.';
 
+  const dinnerPillowcaseNote =
+    dayIndex === 1
+      ? 'Doccia SOLO la sera post-palestra per togliere sudore/fatica e dormire caldo e pulito + cena proteica (~1.600 kcal) masticando sui molari. Federa: mantieni Federa 1 (Notte 2 di 3).'
+      : dayIndex === 3
+      ? 'Doccia SOLO la sera post-palestra + cena proteica (~1.600 kcal). CAMBIO FEDERA STASERA: dopo la doccia togli Federa 1 e metti Federa 2 pulita (durerà 2 notti: Mercoledì e Giovedì).'
+      : 'Doccia SOLO la sera post-palestra + cena proteica (~1.600 kcal). CAMBIO FEDERA STASERA: dopo la doccia togli Federa 2 e metti Federa 3 pulita (durerà 2 notti: Venerdì e Sabato).';
+
+  const dinnerHighlights =
+    dayIndex === 1
+      ? ['Doccia solo la sera (post-Push)', 'Federa 1 attiva (Notte 2 di 3)']
+      : dayIndex === 3
+      ? ['Doccia solo la sera (post-Pull)', 'CAMBIO FEDERA STASERA → Federa 2 (2 notti)']
+      : ['Doccia solo la sera (post-Gambe)', 'CAMBIO FEDERA STASERA → Federa 3 (2 notti)'];
+
   return [
     {
       id: `d${dayIndex}_morning`,
@@ -31,15 +45,15 @@ const buildGymDayBlocks = (dayIndex: 1 | 3 | 5): RoutineScheduleBlock[] => {
       endMin: 405,
       timeLabel: '06:00 – 06:45',
       durationLabel: '45 min',
-      title: 'Sveglia, Esercizi di Mewing & Routine Viso',
-      focusBadge: 'Mewing + Viso (06:00–06:45)',
+      title: 'Sveglia, Vestizione Pesante & Routine in Piedi',
+      focusBadge: 'Mewing + Viso in piedi · No doccia',
       category: 'morning',
       notes:
-        'Tutti gli esercizi di Mewing (lingua sul palato, respirazione nasale, deglutizione corretta), detersione viso, massaggio linfatico leggero, crioterapia rapida (ghiaccio) e riassetto capelli.',
+        'Alle 06:00 piedi a terra subito e vestiti subito pesante (vestiti già pronti vicino al letto per vincere il freddo). Subito dopo, RESTANDO IN PIEDI E ATTIVO: detersione viso, tutti gli esercizi di Mewing, postura, massaggio linfatico leggero e freddo rapido. Capelli: NIENTE doccia al mattino, solo passaggio rapido con le mani per togliere la piega.',
       highlights: [
-        'Tutti gli esercizi di Mewing',
-        'Massaggio linfatico + ghiaccio',
-        'Detersione & capelli in ordine'
+        '06:00 piedi a terra + vestizione pesante immediata',
+        'Viso, Mewing & postura in piedi (non riaccasciarti)',
+        'No doccia al mattino: solo passaggio rapido mani nei capelli'
       ],
       presetTimers: [
         { label: 'Mewing 15\'', minutes: 15 },
@@ -55,7 +69,9 @@ const buildGymDayBlocks = (dayIndex: 1 | 3 | 5): RoutineScheduleBlock[] => {
       durationLabel: '45 min',
       title: 'Passi Mattutini & Uscita Cane',
       category: 'steps',
-      notes: 'Camminata iniziale per accumulare passi; alle 07:30 uscita con il cane.',
+      notes:
+        'Dalle 06:45 parti subito a fare un bel volume di passi per scaldarti e portarti avanti col target; verso le 07:30 esci con il cane continuando a macinare passi.',
+      highlights: ['06:45–07:30 passi mattutini ad alto ritmo', '07:30 uscita cane & altri passi'],
       presetTimers: [{ label: 'Camminata', minutes: 45 }]
     },
     {
@@ -64,9 +80,10 @@ const buildGymDayBlocks = (dayIndex: 1 | 3 | 5): RoutineScheduleBlock[] => {
       endMin: 480,
       timeLabel: '07:30 – 08:00',
       durationLabel: '30 min',
-      title: 'Colazione & Partenza Scuola',
+      title: 'Frullato Proteico & Partenza Scuola',
       category: 'meal',
-      notes: 'Preparazione frullato proteico e partenza per scuola.',
+      notes:
+        'Prepari il frullato proteico, chiudi gli ultimi preparativi e vai a scuola già sveglio, caldo e attivato.',
       presetTimers: [{ label: 'Prep + Partenza', minutes: 30 }]
     },
     {
@@ -134,10 +151,11 @@ const buildGymDayBlocks = (dayIndex: 1 | 3 | 5): RoutineScheduleBlock[] => {
       endMin: 1200,
       timeLabel: '19:15 – 20:00',
       durationLabel: '45 min',
-      title: 'Doccia, Capelli & Cena Proteica',
+      title: 'Doccia Serale, Federa & Cena Proteica',
+      focusBadge: dayIndex === 1 ? 'Doccia sera · Federa 1 (2/3)' : dayIndex === 3 ? 'Doccia sera · CAMBIO Federa 2' : 'Doccia sera · CAMBIO Federa 3',
       category: 'meal',
-      notes:
-        'Doccia e lavaggio capelli nei giorni previsti + cena proteica (~1.600 kcal totali giornaliere), masticando con calma sui molari.',
+      notes: dinnerPillowcaseNote,
+      highlights: dinnerHighlights,
       presetTimers: [{ label: 'Doccia + Cena', minutes: 45 }]
     },
     {
@@ -161,143 +179,164 @@ const buildGymDayBlocks = (dayIndex: 1 | 3 | 5): RoutineScheduleBlock[] => {
       endMin: 1800,
       timeLabel: '21:30 – 06:00',
       durationLabel: '8h 30m',
-      title: 'Sonno & Recupero Notturno',
+      title: 'Sonno Caldo e Pulito & Vestiti Pronti',
       category: 'sleep',
       notes:
-        'Spegnimento schermi poco prima delle 21:30. Sonno completo fondamentale per recupero muscolare, controllo fame e drenaggio viso.'
+        'Prima di coricarti prepara i vestiti pesanti per domani mattina a portata di mano. Spegnimento schermi poco prima delle 21:30: dormi caldo e pulito dopo la doccia serale.'
     }
   ];
 };
 
-const buildRestDayBlocks = (dayIndex: 2 | 4): RoutineScheduleBlock[] => [
-  {
-    id: `d${dayIndex}_morning`,
-    startMin: 360,
-    endMin: 405,
-    timeLabel: '06:00 – 06:45',
-    durationLabel: '45 min',
-    title: 'Sveglia, Esercizi di Mewing & Routine Viso',
-    focusBadge: 'Mewing + Viso (06:00–06:45)',
-    category: 'morning',
-    notes:
-      'Uguale ai giorni di palestra: tutti gli esercizi di Mewing (lingua sul palato, deglutizione, respirazione nasale), detersione viso, massaggio linfatico leggero, ghiaccio rapido e riassetto capelli.',
-    presetTimers: [
-      { label: 'Mewing 15\'', minutes: 15 },
-      { label: 'Viso + Ghiaccio', minutes: 15 },
-      { label: 'Intera Fascia', minutes: 45 }
-    ]
-  },
-  {
-    id: `d${dayIndex}_walk_dog`,
-    startMin: 405,
-    endMin: 450,
-    timeLabel: '06:45 – 07:30',
-    durationLabel: '45 min',
-    title: 'Passi Mattutini & Uscita Cane',
-    category: 'steps',
-    notes: 'Camminata iniziale; alle 07:30 uscita con il cane.',
-    presetTimers: [{ label: 'Camminata', minutes: 45 }]
-  },
-  {
-    id: `d${dayIndex}_breakfast`,
-    startMin: 450,
-    endMin: 480,
-    timeLabel: '07:30 – 08:00',
-    durationLabel: '30 min',
-    title: 'Colazione & Partenza Scuola',
-    category: 'meal',
-    notes: 'Frullato proteico e partenza per scuola.'
-  },
-  {
-    id: `d${dayIndex}_school`,
-    startMin: 480,
-    endMin: 870,
-    timeLabel: '08:00 – 14:30',
-    durationLabel: '6h 30m',
-    title: 'Scuola & Passi Extra',
-    category: 'school',
-    notes:
-      'Cammina durante ricreazione e spostamenti; a pranzo masticazione lenta e bilanciata sui molari.'
-  },
-  {
-    id: `d${dayIndex}_study`,
-    startMin: 870,
-    endMin: 975,
-    timeLabel: '14:30 – 16:15',
-    durationLabel: '1h 45m',
-    title: 'Rientro e Compiti',
-    focusBadge: 'Studio',
-    category: 'study',
-    notes: 'Rientro a casa e studio/compiti pomeridiani.',
-    presetTimers: [{ label: 'Focus Studio 45\'', minutes: 45 }]
-  },
-  {
-    id: `d${dayIndex}_posture_stretch`,
-    startMin: 975,
-    endMin: 1005,
-    timeLabel: '16:15 – 16:45',
-    durationLabel: '30 min',
-    title: 'Stretching & Esercizi per la Postura',
-    focusBadge: 'Alle 16:15 dopo i compiti (20 min tot)',
-    category: 'posture',
-    notes:
-      'Appena finiti i compiti alle 16:15: 10 minuti di Stretching + 10 minuti di Esercizi per la Postura (20 minuti totali arrotondati alle 16:45).',
-    highlights: ['16:15–16:25 Stretching (10\')', '16:25–16:35 Esercizi Postura (10\')', 'Arrotondati alle 16:45'],
-    presetTimers: [
-      { label: '10\' Stretching', minutes: 10 },
-      { label: '10\' Postura', minutes: 10 },
-      { label: 'Blocco 20\'', minutes: 20 }
-    ]
-  },
-  {
-    id: `d${dayIndex}_steps_window`,
-    startMin: 1005,
-    endMin: 1155,
-    timeLabel: '16:45 – 19:15',
-    durationLabel: '2h 30m',
-    title: 'Finestra Passi (Obiettivo 10.000)',
-    focusBadge: 'Sblocca margine extra',
-    category: 'steps',
-    isEarlyUnlockable: true,
-    notes:
-      'Chiudi o supera i 10.000 passi in casa, fuori, uscendo con un amico/amica o sul tapis roulant in palestra. Tutto il tempo che avanza prima delle 19:15 diventa Tempo Libero extra!',
-    presetTimers: [{ label: 'Camminata 45\'', minutes: 45 }]
-  },
-  {
-    id: `d${dayIndex}_dinner`,
-    startMin: 1155,
-    endMin: 1200,
-    timeLabel: '19:15 – 20:00',
-    durationLabel: '45 min',
-    title: 'Doccia, Capelli & Cena Proteica',
-    category: 'meal',
-    notes: 'Doccia, lavaggio capelli se previsto e cena proteica (~1.600 kcal giornaliere).'
-  },
-  {
-    id: `d${dayIndex}_free`,
-    startMin: 1200,
-    endMin: 1290,
-    timeLabel: '20:00 – 21:30',
-    durationLabel: '1h 30m + margine',
-    title: 'Tempo Libero / Riposo Serale',
-    focusBadge: '+ Eventuale margine passi',
-    category: 'free',
-    isFreeTime: true,
-    notes:
-      '1h 30m garantiti dalle 20:00 alle 21:30, più l’eventuale margine avanzato tra le 16:45 e le 19:15 se chiudi prima i passi.',
-    presetTimers: [{ label: 'Tempo Libero 90\'', minutes: 90 }]
-  },
-  {
-    id: `d${dayIndex}_sleep`,
-    startMin: 1290,
-    endMin: 1800,
-    timeLabel: '21:30 – 06:00',
-    durationLabel: '8h 30m',
-    title: 'Sonno & Recupero Notturno',
-    category: 'sleep',
-    notes: 'Sonno regolare fino alle 06:00.'
-  }
-];
+const buildRestDayBlocks = (dayIndex: 2 | 4): RoutineScheduleBlock[] => {
+  const dinnerPillowcaseNote =
+    dayIndex === 2
+      ? 'Doccia SOLO la sera (caldo e pulito prima di dormire) + cena proteica (~1.600 kcal). Federa: mantieni Federa 1 (Notte 3 di 3 — ultima notte, domani sera si cambia).'
+      : 'Doccia SOLO la sera (caldo e pulito prima di dormire) + cena proteica (~1.600 kcal). Federa: mantieni Federa 2 (Notte 2 di 2 — ultima notte, domani sera si cambia).';
+
+  const dinnerHighlights =
+    dayIndex === 2
+      ? ['Doccia solo la sera per dormire caldo/pulito', 'Federa 1 (Notte 3/3 — ultima, cambio domani)']
+      : ['Doccia solo la sera per dormire caldo/pulito', 'Federa 2 (Notte 2/2 — ultima, cambio domani)'];
+
+  return [
+    {
+      id: `d${dayIndex}_morning`,
+      startMin: 360,
+      endMin: 405,
+      timeLabel: '06:00 – 06:45',
+      durationLabel: '45 min',
+      title: 'Sveglia, Vestizione Pesante & Routine in Piedi',
+      focusBadge: 'Mewing + Viso in piedi · No doccia',
+      category: 'morning',
+      notes:
+        'Alle 06:00 piedi a terra subito e vestizione pesante immediata (vestiti già pronti vicino al letto). Subito dopo, RESTANDO IN PIEDI E ATTIVO: detersione viso, Mewing, postura, massaggio linfatico leggero e freddo rapido. Capelli: NIENTE doccia al mattino, solo passaggio rapido con le mani per togliere la piega.',
+      highlights: [
+        '06:00 piedi a terra + vestizione pesante immediata',
+        'Viso, Mewing & postura in piedi (attivo da subito)',
+        'No doccia al mattino: solo passaggio rapido mani nei capelli'
+      ],
+      presetTimers: [
+        { label: 'Mewing 15\'', minutes: 15 },
+        { label: 'Viso + Ghiaccio', minutes: 15 },
+        { label: 'Intera Fascia', minutes: 45 }
+      ]
+    },
+    {
+      id: `d${dayIndex}_walk_dog`,
+      startMin: 405,
+      endMin: 450,
+      timeLabel: '06:45 – 07:30',
+      durationLabel: '45 min',
+      title: 'Passi Mattutini & Uscita Cane',
+      category: 'steps',
+      notes:
+        'Dalle 06:45 accumuli subito un buon volume di passi per scaldarti e portarti avanti; alle 07:30 uscita con il cane continuando a camminare.',
+      presetTimers: [{ label: 'Camminata', minutes: 45 }]
+    },
+    {
+      id: `d${dayIndex}_breakfast`,
+      startMin: 450,
+      endMin: 480,
+      timeLabel: '07:30 – 08:00',
+      durationLabel: '30 min',
+      title: 'Frullato Proteico & Partenza Scuola',
+      category: 'meal',
+      notes: 'Frullato proteico, ultimi preparativi e partenza per scuola già sveglio e caldo.'
+    },
+    {
+      id: `d${dayIndex}_school`,
+      startMin: 480,
+      endMin: 870,
+      timeLabel: '08:00 – 14:30',
+      durationLabel: '6h 30m',
+      title: 'Scuola & Passi Extra',
+      category: 'school',
+      notes:
+        'Cammina durante ricreazione e spostamenti; a pranzo masticazione lenta e bilanciata sui molari.'
+    },
+    {
+      id: `d${dayIndex}_study`,
+      startMin: 870,
+      endMin: 975,
+      timeLabel: '14:30 – 16:15',
+      durationLabel: '1h 45m',
+      title: 'Rientro e Compiti',
+      focusBadge: 'Studio',
+      category: 'study',
+      notes: 'Rientro a casa e studio/compiti pomeridiani.',
+      presetTimers: [{ label: 'Focus Studio 45\'', minutes: 45 }]
+    },
+    {
+      id: `d${dayIndex}_posture_stretch`,
+      startMin: 975,
+      endMin: 1005,
+      timeLabel: '16:15 – 16:45',
+      durationLabel: '30 min',
+      title: 'Stretching & Esercizi per la Postura',
+      focusBadge: 'Alle 16:15 dopo i compiti (20 min tot)',
+      category: 'posture',
+      notes:
+        'Appena finiti i compiti alle 16:15: 10 minuti di Stretching + 10 minuti di Esercizi per la Postura (20 minuti totali arrotondati alle 16:45).',
+      highlights: ['16:15–16:25 Stretching (10\')', '16:25–16:35 Esercizi Postura (10\')', 'Arrotondati alle 16:45'],
+      presetTimers: [
+        { label: '10\' Stretching', minutes: 10 },
+        { label: '10\' Postura', minutes: 10 },
+        { label: 'Blocco 20\'', minutes: 20 }
+      ]
+    },
+    {
+      id: `d${dayIndex}_steps_window`,
+      startMin: 1005,
+      endMin: 1155,
+      timeLabel: '16:45 – 19:15',
+      durationLabel: '2h 30m',
+      title: 'Finestra Passi (Obiettivo 10.000)',
+      focusBadge: 'Sblocca margine extra',
+      category: 'steps',
+      isEarlyUnlockable: true,
+      notes:
+        'Chiudi o supera i 10.000 passi in casa, fuori, uscendo con un amico/amica o sul tapis roulant in palestra. Tutto il tempo che avanza prima delle 19:15 diventa Tempo Libero extra!',
+      presetTimers: [{ label: 'Camminata 45\'', minutes: 45 }]
+    },
+    {
+      id: `d${dayIndex}_dinner`,
+      startMin: 1155,
+      endMin: 1200,
+      timeLabel: '19:15 – 20:00',
+      durationLabel: '45 min',
+      title: 'Doccia Serale, Federa & Cena Proteica',
+      focusBadge: dayIndex === 2 ? 'Doccia sera · Federa 1 (3/3)' : 'Doccia sera · Federa 2 (2/2)',
+      category: 'meal',
+      notes: dinnerPillowcaseNote,
+      highlights: dinnerHighlights
+    },
+    {
+      id: `d${dayIndex}_free`,
+      startMin: 1200,
+      endMin: 1290,
+      timeLabel: '20:00 – 21:30',
+      durationLabel: '1h 30m + margine',
+      title: 'Tempo Libero / Riposo Serale',
+      focusBadge: '+ Eventuale margine passi',
+      category: 'free',
+      isFreeTime: true,
+      notes:
+        '1h 30m garantiti dalle 20:00 alle 21:30, più l’eventuale margine avanzato tra le 16:45 e le 19:15 se chiudi prima i passi.',
+      presetTimers: [{ label: 'Tempo Libero 90\'', minutes: 90 }]
+    },
+    {
+      id: `d${dayIndex}_sleep`,
+      startMin: 1290,
+      endMin: 1800,
+      timeLabel: '21:30 – 06:00',
+      durationLabel: '8h 30m',
+      title: 'Sonno Caldo e Pulito & Vestiti Pronti',
+      category: 'sleep',
+      notes:
+        'Prima di dormire lascia pronti i vestiti pesanti vicino al letto per scendere subito alle 06:00 senza sentire freddo.'
+    }
+  ];
+};
 
 export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
   1: {
@@ -312,6 +351,13 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
     freeTimeWindowEndMin: 1290,
     maxExtraUnlockMinutes: 0,
     blocks: buildGymDayBlocks(1),
+    pillowcaseRule: {
+      pillowcaseName: 'Federa 1',
+      durationLabel: 'Dura 3 notti (Dom · Lun · Mar)',
+      nightProgress: 'Notte 2 di 3',
+      isChangeDay: false,
+      actionText: 'Doccia SOLO la sera dopo Push/Core e dormi su Federa 1 (già messa domenica sera).'
+    },
     importantNote:
       'Se domenica sei rientrato alle 01:30–02:00 dormendo ~4h: niente panico, oggi tieni Push tecnico senza forzare massimali, rispetta ~1.600 kcal e vai a letto alle 21:00.'
   },
@@ -326,6 +372,13 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
     freeTimeWindowEndMin: 1290,
     maxExtraUnlockMinutes: 150,
     blocks: buildRestDayBlocks(2),
+    pillowcaseRule: {
+      pillowcaseName: 'Federa 1',
+      durationLabel: 'Dura 3 notti (Dom · Lun · Mar)',
+      nightProgress: 'Notte 3 di 3 (Ultima)',
+      isChangeDay: false,
+      actionText: 'Ultima notte sulla Federa 1 dopo la doccia serale. Domani sera post-palestra si cambia!'
+    },
     importantNote:
       'Chiudendo i 10.000 passi prima delle 19:15 guadagni subito altro tempo libero oltre al blocco fisso 20:00 – 21:30.'
   },
@@ -341,6 +394,13 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
     freeTimeWindowEndMin: 1290,
     maxExtraUnlockMinutes: 0,
     blocks: buildGymDayBlocks(3),
+    pillowcaseRule: {
+      pillowcaseName: 'Federa 2',
+      durationLabel: 'Dura 2 notti (Mer · Gio)',
+      nightProgress: 'Notte 1 di 2',
+      isChangeDay: true,
+      actionText: 'CAMBIO FEDERA STASERA: dopo la doccia post-Pull togli Federa 1 e metti Federa 2 pulita.'
+    },
     importantNote:
       'Giornata strutturata: 14:30–16:15 sono compiti/rientro, mentre dalle 20:00 alle 21:30 hai 1h 30m di tempo libero netto garantito.'
   },
@@ -355,6 +415,13 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
     freeTimeWindowEndMin: 1290,
     maxExtraUnlockMinutes: 150,
     blocks: buildRestDayBlocks(4),
+    pillowcaseRule: {
+      pillowcaseName: 'Federa 2',
+      durationLabel: 'Dura 2 notti (Mer · Gio)',
+      nightProgress: 'Notte 2 di 2 (Ultima)',
+      isChangeDay: false,
+      actionText: 'Ultima notte sulla Federa 2 dopo la doccia serale. Domani sera dopo Gambe si cambia!'
+    },
     importantNote:
       '10 min Stretching + 10 min Postura alle 16:15, poi finestra passi fino alle 19:15 (con eventuale margine libero extra).'
   },
@@ -370,6 +437,13 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
     freeTimeWindowEndMin: 1290,
     maxExtraUnlockMinutes: 0,
     blocks: buildGymDayBlocks(5),
+    pillowcaseRule: {
+      pillowcaseName: 'Federa 3',
+      durationLabel: 'Dura 2 notti (Ven · Sab)',
+      nightProgress: 'Notte 1 di 2',
+      isChangeDay: true,
+      actionText: 'CAMBIO FEDERA STASERA: dopo la doccia post-Gambe togli Federa 2 e metti Federa 3 pulita.'
+    },
     importantNote:
       'Ultimo giorno di palestra della settimana (Gambe): dopo doccia e cena proteica ti godi il relax fino alle 21:30.'
   },
@@ -383,8 +457,15 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
     freeTimeWindowStartMin: 960,
     freeTimeWindowEndMin: 1470,
     maxExtraUnlockMinutes: 210,
+    pillowcaseRule: {
+      pillowcaseName: 'Federa 3',
+      durationLabel: 'Dura 2 notti (Ven · Sab)',
+      nightProgress: 'Notte 2 di 2 (Ultima)',
+      isChangeDay: false,
+      actionText: 'Ultima notte su Federa 3 dopo la doccia serale. Domenica sera riparte il giro con Federa 1.'
+    },
     importantNote:
-      'Obiettivo sabato: chiudere passi, cane e i 20 minuti di stretching/postura entro le 15:30–16:00 per poi staccare completamente fino a notte (garantendo solo la cena proteica).',
+      'Obiettivo sabato: chiudere passi, cane e i 20 minuti di stretching/postura entro le 15:30–16:00 per poi staccare completamente fino a notte (garantendo doccia serale e cena proteica).',
     blocks: [
       {
         id: 'd6_morning',
@@ -392,9 +473,11 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
         endMin: 405,
         timeLabel: '06:00 – 06:45',
         durationLabel: '45 min',
-        title: 'Routine Viso / Postura + Mewing',
+        title: 'Sveglia, Vestizione Pesante & Routine in Piedi',
+        focusBadge: 'No doccia al mattino · Mani nei capelli',
         category: 'morning',
-        notes: 'Mewing, detersione viso, drenaggio linfatico leggero, ghiaccio e capelli.',
+        notes:
+          'Appena ti alzi vestiti subito pesante, poi in piedi fai Mewing, detersione viso, drenaggio linfatico leggero e ghiaccio. Niente doccia al mattino: solo passaggio rapido con le mani nei capelli.',
         presetTimers: [{ label: 'Routine Mattina', minutes: 45 }]
       },
       {
@@ -435,12 +518,12 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
         timeLabel: '16:00 – 00:30',
         durationLabel: '8h 30m – 9h',
         title: 'Tempo di Riposo / Libero Assoluto',
-        focusBadge: 'Zero obblighi fisici',
+        focusBadge: 'Doccia solo la sera · Zero obblighi',
         category: 'free',
         isFreeTime: true,
         notes:
-          'Nessun altro impegno fisico obbligatorio per tutta la sera/notte. Resta solo la cena proteica garantita nei tuoi orari.',
-        highlights: ['~8–9 ore libere', 'Solo cena proteica garantita', 'Uscite / svago libero'],
+          'Nessun altro impegno fisico obbligatorio per tutta la sera/notte. Fai la doccia la sera per dormire caldo e pulito + cena proteica garantita nei tuoi orari (Federa 3 · Notte 2/2).',
+        highlights: ['~8–9 ore libere', 'Doccia serale + cena proteica', 'Federa 3 (Notte 2 di 2)'],
         presetTimers: [
           { label: 'Sessione 60\'', minutes: 60 },
           { label: 'Sessione 120\'', minutes: 120 }
@@ -469,8 +552,15 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
     freeTimeWindowStartMin: 840,
     freeTimeWindowEndMin: 1560,
     maxExtraUnlockMinutes: 180,
+    pillowcaseRule: {
+      pillowcaseName: 'Federa 1',
+      durationLabel: 'Dura 3 notti (Dom · Lun · Mar)',
+      nightProgress: 'Notte 1 di 3',
+      isChangeDay: true,
+      actionText: 'CAMBIO FEDERA STASERA: dopo la doccia serale metti Federa 1 pulita (durerà 3 notti: Dom, Lun, Mar).'
+    },
     importantNote:
-      'Appena raggiungi i 10.000 passi e fai i 20–25 min di routine viso/mewing, BASTA: niente extra, goditi il distacco completo con gli amici e cena proteica garantita.',
+      'Appena raggiungi i 10.000 passi e fai i 20–25 min di routine viso/mewing, BASTA: goditi gli amici. La sera doccia calda, metti la Federa 1 nuova e prepara i vestiti pesanti per lunedì alle 06:00.',
     blocks: [
       {
         id: 'd0_wake',
@@ -478,9 +568,10 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
         endMin: 570,
         timeLabel: '09:00 – 09:30',
         durationLabel: '30 min',
-        title: 'Sveglia Rilassata',
+        title: 'Sveglia Rilassata (No Doccia Mattina)',
         category: 'morning',
-        notes: 'Risveglio naturale intorno alle 09:00–09:30 senza sveglie stressanti.'
+        notes:
+          'Risveglio naturale intorno alle 09:00–09:30, vestiti subito comodo/caldo senza doccia mattutina (solo passaggio rapido mani nei capelli).'
       },
       {
         id: 'd0_face_mewing',
@@ -488,10 +579,10 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
         endMin: 595,
         timeLabel: '09:30 – 10:00',
         durationLabel: '20–25 min',
-        title: 'Routine Viso & Mewing',
+        title: 'Routine Viso & Mewing in Piedi',
         category: 'morning',
         notes:
-          'Unico blocco rapido di cura personale della mattina (20–25 min): detersione, massaggio leggero, ghiaccio e mewing.',
+          'Unico blocco rapido di cura personale della mattina (20–25 min) restando attivo: detersione, massaggio leggero, ghiaccio, mewing e sistema capelli con le mani.',
         presetTimers: [{ label: 'Routine Viso 25\'', minutes: 25 }]
       },
       {
@@ -531,10 +622,12 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
         endMin: 1275,
         timeLabel: '20:30 – 21:15',
         durationLabel: '45 min',
-        title: 'Cena con Quota Proteica Garantita',
+        title: 'Cena Proteica, Doccia Sera & Cambio Federa 1',
+        focusBadge: 'CAMBIO → Federa 1 (3 notti: Dom–Mar)',
         category: 'meal',
         notes:
-          'Assicurati la tua quota proteica serale restando flessibile per l’uscita domenicale.'
+          'Cena con quota proteica garantita. Quando rientri/prima di dormire: doccia serale per togliere stanchezza della giornata e metti la Federa 1 pulita (durerà Domenica, Lunedì e Martedì notte).',
+        highlights: ['Doccia solo la sera', 'CAMBIO FEDERA → Federa 1 (3 notti: Dom, Lun, Mar)']
       },
       {
         id: 'd0_free_night',
@@ -555,11 +648,11 @@ export const WEEKLY_ROUTINE_BY_DAY: Record<WeekdayIndex, DayRoutineProfile> = {
         endMin: 1800,
         timeLabel: '02:00 – 06:00',
         durationLabel: '~4h (se uscita tardi)',
-        title: 'Notte Domenica → Lunedì',
+        title: 'Notte Domenica → Lunedì & Vestiti Pronti',
         focusBadge: 'Recupero Lunedì 21:00',
         category: 'sleep',
         notes:
-          'Se non esci tardi torna al sonno regolare. Se fai ~4h, lunedì vai a letto 20–30 min prima (~21:00) per recuperare tutto in 24–48h.'
+          'Dormi su Federa 1 pulita e lascia pronti i vestiti pesanti vicino al letto per lunedì alle 06:00. Se fai ~4h, lunedì vai a letto 20–30 min prima (~21:00) per recuperare tutto in 24–48h.'
       }
     ]
   }
@@ -622,6 +715,86 @@ export const SUNDAY_SLEEP_IMPACT_POINTS = [
   }
 ];
 
+export interface MorningEveningWheelStep {
+  phase: 'morning' | 'evening';
+  timeTag: string;
+  title: string;
+  detail: string;
+}
+
+export const MORNING_EVENING_WHEEL: MorningEveningWheelStep[] = [
+  {
+    phase: 'morning',
+    timeTag: '06:00',
+    title: 'Piedi a terra subito & vestizione pesante',
+    detail:
+      'Appena suona la sveglia scendi subito e metti i vestiti della giornata (già pronti a portata di mano): zero freddo sotto le coperte, ti scaldi e ti attivi all’istante.'
+  },
+  {
+    phase: 'morning',
+    timeTag: '06:05 – 06:40',
+    title: 'Routine viso & esercizi restando in piedi',
+    detail:
+      'Detersione viso, Mewing, postura, massaggio linfatico leggero e freddo rapido restando in piedi e attivo, così non ti riaccasci.'
+  },
+  {
+    phase: 'morning',
+    timeTag: 'Capelli',
+    title: 'Nessuna doccia al mattino',
+    detail:
+      'Al massimo ti passi velocemente le mani tra i capelli per togliere la piega o dare forma senza perdere tempo.'
+  },
+  {
+    phase: 'morning',
+    timeTag: '06:45 – 07:30',
+    title: 'Passi mattutini subito ad alto ritmo',
+    detail:
+      'Accumuli fin da subito una fetta importante dei 10.000 passi giornalieri completando il riscaldamento del corpo.'
+  },
+  {
+    phase: 'morning',
+    timeTag: '07:30 – 08:00',
+    title: 'Uscita cane → Frullato → Scuola',
+    detail:
+      'Esci col cane continuando a fare passi, prepari il frullato proteico e parti per scuola già sveglio, caldo e attivato.'
+  },
+  {
+    phase: 'evening',
+    timeTag: 'Sera',
+    title: 'Doccia SOLO la sera + Sonno pulito',
+    detail:
+      'La doccia si fa sempre la sera (dopo palestra o dopo la giornata): togli sudore e fatica, ti scaldi e vai a dormire pulito.'
+  }
+];
+
+export interface PillowcaseCycleEntry {
+  pillowcase: string;
+  nightsCount: string;
+  daysCovered: string;
+  changeTiming: string;
+}
+
+export const PILLOWCASE_ROTATION_CYCLE: PillowcaseCycleEntry[] = [
+  {
+    pillowcase: 'Federa 1',
+    nightsCount: 'Dura 3 notti',
+    daysCovered: 'Domenica sera · Lunedì sera · Martedì sera',
+    changeTiming: 'Metti la federa pulita Domenica sera dopo la doccia.'
+  },
+  {
+    pillowcase: 'Federa 2',
+    nightsCount: 'Dura 2 notti',
+    daysCovered: 'Mercoledì sera · Giovedì sera',
+    changeTiming: 'CAMBIO Mercoledì sera subito dopo la doccia post-palestra (Pull).'
+  },
+  {
+    pillowcase: 'Federa 3',
+    nightsCount: 'Dura 2 notti',
+    daysCovered: 'Venerdì sera · Sabato sera',
+    changeTiming: 'CAMBIO Venerdì sera subito dopo la doccia post-palestra (Gambe).'
+  }
+];
+
 export const DEFAULT_FREE_TIME_ACTIVITIES: FreeTimeActivity[] = [
   {
     id: 'ft_morning_mewing',
@@ -629,7 +802,7 @@ export const DEFAULT_FREE_TIME_ACTIVITIES: FreeTimeActivity[] = [
     durationMinutes: 15,
     dayFilter: 'all',
     targetSlot: 'morning_mewing',
-    notes: 'Parte automaticamente nella fascia 06:00 – 06:45 appena sveglio.',
+    notes: 'In piedi subito dopo esserti vestito pesante alle 06:00.',
     autoStartWhenFreeOpens: false,
     completedDates: []
   },
@@ -639,17 +812,17 @@ export const DEFAULT_FREE_TIME_ACTIVITIES: FreeTimeActivity[] = [
     durationMinutes: 15,
     dayFilter: 'all',
     targetSlot: 'morning_mewing',
-    notes: 'Drenaggio leggero + crioterapia rapida nella fascia 06:15 – 06:30.',
+    notes: 'Drenaggio leggero + crioterapia rapida in piedi nella fascia 06:15 – 06:30.',
     autoStartWhenFreeOpens: false,
     completedDates: []
   },
   {
     id: 'ft_morning_hair',
-    title: 'Skincare & riassetto veloce capelli',
+    title: 'Passaggio rapido mani nei capelli (no doccia mattina)',
     durationMinutes: 15,
     dayFilter: 'all',
     targetSlot: 'morning_mewing',
-    notes: 'Chiusura routine mattutina entro le 06:45 prima dell’uscita col cane.',
+    notes: 'Niente doccia al mattino: sistema la piega con le mani entro le 06:45 prima dei passi e del cane.',
     autoStartWhenFreeOpens: false,
     completedDates: []
   },
@@ -804,26 +977,21 @@ export function formatSecondsClock(totalSec: number): string {
 }
 
 /**
- * Computes extra unlocked free-time minutes for days with an early-unlockable block
- * (Martedì/Giovedì 16:45-19:15, Sabato 12:30-16:00, Domenica 10:00-14:00).
+ * Computes extra unlocked free-time minutes gained by pressing "Inizia Riposo"
+ * earlier than the scheduled free-time start (up to bedtime).
  */
 export function computeEarlyUnlockBonusMinutes(
   profile: DayRoutineProfile,
   unlockTimeHhMm: string | undefined
 ): number {
-  const unlockedAtMin = parseClockToMinutes(unlockTimeHhMm);
-  if (unlockedAtMin === null) return 0;
+  const rawMin = parseClockToMinutes(unlockTimeHhMm);
+  if (rawMin === null) return 0;
 
-  const targetBlock = profile.blocks.find((b) => b.isEarlyUnlockable);
-  if (!targetBlock) return 0;
+  const firstBlockStart = profile.blocks[0]?.startMin ?? 360;
+  const unlockedAtMin = rawMin < firstBlockStart ? rawMin + 1440 : rawMin;
+  if (unlockedAtMin >= profile.freeTimeWindowEndMin) return 0;
 
-  if (unlockedAtMin <= targetBlock.startMin) {
-    return Math.min(profile.maxExtraUnlockMinutes, targetBlock.endMin - targetBlock.startMin);
-  }
-  if (unlockedAtMin >= targetBlock.endMin) {
-    return 0;
-  }
-  return Math.min(profile.maxExtraUnlockMinutes, targetBlock.endMin - unlockedAtMin);
+  return Math.max(0, profile.freeTimeWindowStartMin - unlockedAtMin);
 }
 
 export interface LiveDayStatus {
@@ -877,28 +1045,37 @@ export function computeLiveDayStatus(
 
   const startSec = (currentBlock?.startMin ?? 0) * 60;
   const endSec = (currentBlock?.endMin ?? 60) * 60;
-  const spanSec = Math.max(60, endSec - startSec);
-  const secondsRemainingInCurrentBlock = Math.max(0, endSec - effectiveSecTotal);
-  const currentBlockProgressPct = Math.min(
-    100,
-    Math.max(0, Math.round(((effectiveSecTotal - startSec) / spanSec) * 100))
-  );
+  const bedtimeSec = profile.freeTimeWindowEndMin * 60;
 
-  // Check unlocked early window (if user already finished 10k steps earlier today)
-  const earlyUnlockMin = parseClockToMinutes(todayEarlyUnlockHhMm);
-  const earlyBlock = profile.blocks.find((b) => b.isEarlyUnlockable);
-  const earlyUnlockedWindowStartSec =
-    earlyUnlockMin !== null && earlyBlock
-      ? Math.min(earlyBlock.endMin * 60, Math.max(earlyBlock.startMin * 60, earlyUnlockMin * 60))
+  // Check if user tapped "Inizia Riposo" early today (runs independently until bedtime)
+  const rawEarlyMin = parseClockToMinutes(todayEarlyUnlockHhMm);
+  const earlyUnlockMin =
+    rawEarlyMin !== null
+      ? rawEarlyMin < firstBlockStart
+        ? rawEarlyMin + 1440
+        : rawEarlyMin
+      : null;
+  const earlyRestStartSec =
+    earlyUnlockMin !== null && earlyUnlockMin < profile.freeTimeWindowEndMin
+      ? earlyUnlockMin * 60
       : null;
 
   const unlockedNow =
-    earlyUnlockedWindowStartSec !== null &&
-    earlyBlock !== undefined &&
-    effectiveSecTotal >= earlyUnlockedWindowStartSec &&
-    effectiveSecTotal < earlyBlock.endMin * 60;
+    earlyRestStartSec !== null &&
+    effectiveSecTotal >= earlyRestStartSec &&
+    effectiveSecTotal < bedtimeSec;
 
-  const isInFreeTimeNow = Boolean(currentBlock?.isFreeTime) || unlockedNow;
+  const isInFreeTimeNow =
+    (Boolean(currentBlock?.isFreeTime) || unlockedNow) && effectiveSecTotal < bedtimeSec;
+
+  const activeStartSec = unlockedNow && earlyRestStartSec !== null ? earlyRestStartSec : startSec;
+  const activeEndSec = unlockedNow ? bedtimeSec : endSec;
+  const spanSec = Math.max(60, activeEndSec - activeStartSec);
+  const secondsRemainingInCurrentBlock = Math.max(0, endSec - effectiveSecTotal);
+  const currentBlockProgressPct = Math.min(
+    100,
+    Math.max(0, Math.round(((effectiveSecTotal - activeStartSec) / spanSec) * 100))
+  );
 
   // Compute remaining free time in the CURRENT free window AND total remaining free time today
   const freeBlocks = profile.blocks.filter((b) => b.isFreeTime);
@@ -908,13 +1085,9 @@ export function computeLiveDayStatus(
   let nextFreeStartMin: number | null = null;
 
   if (isInFreeTimeNow) {
-    if (unlockedNow && earlyBlock) {
-      const freeWindowEndMin =
-        profile.dayIndex === 6 || profile.dayIndex === 0
-          ? profile.freeTimeWindowEndMin
-          : earlyBlock.endMin;
-      currentFreeEndMin = freeWindowEndMin;
-      secondsRemainingInFreeTime = Math.max(0, freeWindowEndMin * 60 - effectiveSecTotal);
+    if (unlockedNow) {
+      currentFreeEndMin = profile.freeTimeWindowEndMin;
+      secondsRemainingInFreeTime = Math.max(0, bedtimeSec - effectiveSecTotal);
     } else if (currentBlock?.isFreeTime) {
       currentFreeEndMin = currentBlock.endMin;
       secondsRemainingInFreeTime = secondsRemainingInCurrentBlock;
@@ -931,24 +1104,15 @@ export function computeLiveDayStatus(
   }
 
   let totalRemainingFreeSecondsToday = 0;
-  for (const fb of freeBlocks) {
-    const overlapStart = Math.max(effectiveSecTotal, fb.startMin * 60);
-    const overlapEnd = fb.endMin * 60;
-    if (overlapEnd > overlapStart) {
-      totalRemainingFreeSecondsToday += overlapEnd - overlapStart;
-    }
-  }
-  // Add any remaining portion of early-unlocked window (without double counting Sat/Sun contiguous block)
-  if (
-    earlyUnlockedWindowStartSec !== null &&
-    earlyBlock &&
-    profile.dayIndex !== 6 &&
-    profile.dayIndex !== 0
-  ) {
-    const overlapStart = Math.max(effectiveSecTotal, earlyUnlockedWindowStartSec);
-    const overlapEnd = earlyBlock.endMin * 60;
-    if (overlapEnd > overlapStart) {
-      totalRemainingFreeSecondsToday += overlapEnd - overlapStart;
+  if (unlockedNow) {
+    totalRemainingFreeSecondsToday = Math.max(0, bedtimeSec - effectiveSecTotal);
+  } else {
+    for (const fb of freeBlocks) {
+      const overlapStart = Math.max(effectiveSecTotal, fb.startMin * 60);
+      const overlapEnd = fb.endMin * 60;
+      if (overlapEnd > overlapStart) {
+        totalRemainingFreeSecondsToday += overlapEnd - overlapStart;
+      }
     }
   }
 
@@ -1057,28 +1221,28 @@ export function computeAutoScheduledSubSlots(
     nowMinutes < firstBlockStart ? nowSecTotal + 1440 * 60 : nowSecTotal;
 
   if (targetSlot === 'free_time') {
-    // Check if there is a current active free block (e.g. Sunday afternoon vs Sunday night)
     const activeFreeBlock = profile.blocks.find(
       (b) => b.isFreeTime && effectiveSecTotal >= b.startMin * 60 && effectiveSecTotal < b.endMin * 60
     );
-    const earlyUnlockMin = parseClockToMinutes(todayEarlyUnlockHhMm);
-    const earlyBlock = profile.blocks.find((b) => b.isEarlyUnlockable);
+    const rawEarlyMin = parseClockToMinutes(todayEarlyUnlockHhMm);
+    const earlyUnlockMin =
+      rawEarlyMin !== null
+        ? rawEarlyMin < firstBlockStart
+          ? rawEarlyMin + 1440
+          : rawEarlyMin
+        : null;
     if (
       earlyUnlockMin !== null &&
-      earlyBlock &&
+      earlyUnlockMin < profile.freeTimeWindowEndMin &&
       effectiveSecTotal >= earlyUnlockMin * 60 &&
-      effectiveSecTotal < earlyBlock.endMin * 60
+      effectiveSecTotal < profile.freeTimeWindowEndMin * 60
     ) {
-      windowStartMin = Math.max(earlyBlock.startMin, earlyUnlockMin);
-      windowEndMin =
-        profile.dayIndex === 6 || profile.dayIndex === 0
-          ? profile.freeTimeWindowEndMin
-          : earlyBlock.endMin;
+      windowStartMin = Math.min(profile.freeTimeWindowStartMin, earlyUnlockMin);
+      windowEndMin = profile.freeTimeWindowEndMin;
     } else if (activeFreeBlock) {
       windowStartMin = activeFreeBlock.startMin;
       windowEndMin = activeFreeBlock.endMin;
     } else {
-      // Pick next upcoming or last free block of the day
       const upcomingFree = profile.blocks.find(
         (b) => b.isFreeTime && effectiveSecTotal < b.endMin * 60
       );

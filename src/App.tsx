@@ -23,6 +23,7 @@ import {
   computeAutoScheduledSubSlots,
   computeLiveDayStatus,
   formatMinutesAsClock,
+  formatMinutesAsDuration,
   formatSecondsClock,
   getBlockTargetSlot
 } from './data/weeklyRoutineData';
@@ -35,6 +36,12 @@ export default function App() {
   const [dataRefreshKey, setDataRefreshKey] = useState<number>(0);
   const [isConsoleOpen, setIsConsoleOpen] = useState<boolean>(false);
   const [isWeeklyRoutineOpen, setIsWeeklyRoutineOpen] = useState<boolean>(false);
+  const [focusCurrentToken, setFocusCurrentToken] = useState<number>(0);
+
+  const openWeeklyRoutineAtCurrent = () => {
+    setFocusCurrentToken((prev) => prev + 1);
+    setIsWeeklyRoutineOpen(true);
+  };
   const [routinePlanner, setRoutinePlanner] = useState<RoutinePlannerState>(() =>
     storageHelper.getRoutinePlannerState()
   );
@@ -201,7 +208,7 @@ export default function App() {
           {!isWeeklyRoutineOpen && floatingTimer && (
             <div className="px-4 pt-2">
               <div
-                onClick={() => setIsWeeklyRoutineOpen(true)}
+                onClick={openWeeklyRoutineAtCurrent}
                 className="p-2.5 pl-3 rounded-2xl bg-[#00FFD1]/10 border border-[#00FFD1]/40 flex items-center justify-between gap-2 cursor-pointer hover:bg-[#00FFD1]/15 transition-all"
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -236,7 +243,7 @@ export default function App() {
             <div className="px-4 pt-2">
               <button
                 type="button"
-                onClick={() => setIsWeeklyRoutineOpen(true)}
+                onClick={openWeeklyRoutineAtCurrent}
                 className={`w-full text-left p-2.5 px-3 rounded-2xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${
                   liveTodayStatus.isInFreeTimeNow
                     ? 'bg-emerald-500/10 border-emerald-400/40 hover:bg-emerald-500/15'
@@ -266,7 +273,9 @@ export default function App() {
                       }`}
                     >
                       {liveTodayStatus.isInFreeTimeNow
-                        ? `Tempo Libero ORA · ti restano ${liveTodayStatus.remainingMinutesRightNow} min`
+                        ? `Riposo ORA · ti restano ${formatMinutesAsDuration(
+                            liveTodayStatus.remainingMinutesRightNow
+                          )}`
                         : liveTodayStatus.isSleepingNow
                         ? `Sonno & Recupero (${liveTodayStatus.currentBlock?.timeLabel || '21:30–06:00'})`
                         : autoSlotSchedule?.activeItem
@@ -322,7 +331,7 @@ export default function App() {
             {activeTab === 'home' && (
               <HomeRoutineTab
                 onDataRestored={handleDataRestored}
-                onOpenWeeklyRoutine={() => setIsWeeklyRoutineOpen(true)}
+                onOpenWeeklyRoutine={openWeeklyRoutineAtCurrent}
               />
             )}
             {activeTab === 'checklist' && <DailyChecklistTab key={dataRefreshKey} />}
@@ -334,7 +343,7 @@ export default function App() {
           <BottomNav
             activeTab={activeTab}
             onSelectTab={setActiveTab}
-            onLongPressHome={() => setIsWeeklyRoutineOpen(true)}
+            onLongPressHome={openWeeklyRoutineAtCurrent}
           />
 
           {/* Weekly Routine & Free-Time Hub (Hold Routine Tab) */}
@@ -344,6 +353,7 @@ export default function App() {
             planner={routinePlanner}
             onChangePlanner={updateRoutinePlanner}
             nowMs={nowMs}
+            focusCurrentToken={focusCurrentToken}
           />
 
           {/* Live Debug Console Modal */}

@@ -85,6 +85,24 @@ export const BussolaPianoQuotidianoView: React.FC<BussolaPianoQuotidianoViewProp
             </li>
           </ul>
         </div>
+
+        {/* Ruota Mattina, Doccia Sera & Giro Federe */}
+        <div className="p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/35 space-y-2 text-[11px]">
+          <strong className="text-amber-300 uppercase tracking-wider block">
+            C. La &quot;Ruota&quot; Mattina (06:00–08:00), Doccia Sera &amp; Federe
+          </strong>
+          <ul className="space-y-1.5 list-disc pl-5 text-gray-200">
+            <li>
+              <strong className="text-white">06:00 Sveglia + vestiti pesanti subito:</strong> piedi a terra immediati e metti i vestiti già pronti (zero freddo sotto le coperte). Routine viso, mewing e postura <strong>restando in piedi e attivo</strong>; <strong>nessuna doccia al mattino</strong> (solo passaggio rapido mani nei capelli).
+            </li>
+            <li>
+              <strong className="text-white">06:45–08:00 Passi, Cane &amp; Scuola:</strong> dalle 06:45 macini subito passi per scaldarti, verso le 07:30 esci col cane, poi frullato proteico e via a scuola già attivo.
+            </li>
+            <li>
+              <strong className="text-white">Doccia SOLO la sera + Giro Federe (2–3 notti):</strong> la doccia la fai la sera (post-palestra o pre-sonno) per dormire caldo e pulito. Cambi federa sempre dopo la doccia serale: <strong>Federa 1</strong> (3 notti: Dom · Lun · Mar) → <strong>Federa 2</strong> (2 notti: Mer · Gio, cambio Mercoledì) → <strong>Federa 3</strong> (2 notti: Ven · Sab, cambio Venerdì).
+            </li>
+          </ul>
+        </div>
       </div>
 
       {/* 2. ROUTINE COLLO & POSTURA (3 SERIE, 2-3x/SETTIMANA) */}

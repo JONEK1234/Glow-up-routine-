@@ -175,6 +175,14 @@ export interface RoutineScheduleBlock {
   presetTimers?: RoutineTimerPreset[];
 }
 
+export interface PillowcaseDayRule {
+  pillowcaseName: string;
+  durationLabel: string;
+  nightProgress: string;
+  isChangeDay: boolean;
+  actionText: string;
+}
+
 export interface DayRoutineProfile {
   dayIndex: WeekdayIndex;
   shortLabel: string;
@@ -188,6 +196,7 @@ export interface DayRoutineProfile {
   maxExtraUnlockMinutes: number;
   blocks: RoutineScheduleBlock[];
   importantNote?: string;
+  pillowcaseRule?: PillowcaseDayRule;
 }
 
 export type FreeTimeDayFilter =
