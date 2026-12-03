@@ -285,6 +285,10 @@ export default function App() {
                     <p className="text-[10px] text-gray-300 truncate">
                       {liveTodayStatus.isInFreeTimeNow
                         ? `${
+                            routinePlanner.earlyUnlocks[todayIso]
+                              ? `Avviato alle ${routinePlanner.earlyUnlocks[todayIso]} · `
+                              : ''
+                          }${
                             autoSlotSchedule?.activeItem
                               ? `Ora: ${autoSlotSchedule.activeItem.activity.title} · `
                               : ''

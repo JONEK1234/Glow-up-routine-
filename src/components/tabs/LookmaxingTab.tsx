@@ -110,6 +110,10 @@ export const LookmaxingTab: React.FC = () => {
   // Front Neck state: completed sets (0, 1, or 2)
   const [frontNeckCompletedSets, setFrontNeckCompletedSets] = useState(0);
 
+  // Isometrie Collo 4 direzioni state: completed rounds (0..3) & guide toggle
+  const [isometricCompletedSets, setIsometricCompletedSets] = useState(0);
+  const [isIsometricGuideOpen, setIsIsometricGuideOpen] = useState(false);
+
   // 3 Esercizi Mascella state
   const [showThreeJawExercises, setShowThreeJawExercises] = useState(false);
   const [expandedJawExercise, setExpandedJawExercise] = useState<'side_kisses' | 'jaw_resistance' | 'open_close' | null>(null);
@@ -1827,6 +1831,116 @@ export const LookmaxingTab: React.FC = () => {
                   Apri Menu
                 </span>
               </button>
+            </div>
+
+            {/* Interactive Neck Isometrics 4 Directions Card */}
+            <div className="p-3.5 rounded-2xl bg-cyan-950/20 border border-cyan-500/35 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold text-white">Isometrie Collo Contro Mano (4 Direzioni)</h4>
+                  <p className="text-[10px] text-cyan-300 uppercase tracking-wider font-bold">
+                    Target: 3 Giri · 8–12 sec / direzione
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsometricCompletedSets(s => (s + 1) % 4)}
+                  className={`text-xs font-bold px-3 py-1 rounded-full border transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                    isometricCompletedSets === 3
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-neon'
+                      : isometricCompletedSets > 0
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                      : 'bg-white/10 text-cyan-300 border-white/20 hover:bg-white/20'
+                  }`}
+                >
+                  {isometricCompletedSets === 3 ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Giri 3/3 Completati</span>
+                    </>
+                  ) : isometricCompletedSets > 0 ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Giri {isometricCompletedSets}/3</span>
+                    </>
+                  ) : (
+                    <span>Giri 0/3 (Clicca)</span>
+                  )}
+                </button>
+              </div>
+
+              <p className="text-[11px] text-gray-300 leading-relaxed font-medium">
+                Braccio di ferro con la mano senza muovere la testa (spinta leggera 20–30% per 8–12s respirando normale): avanti (fronte), dietro (nuca), destra e sinistra.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setIsIsometricGuideOpen((prev) => !prev)}
+                className="w-full p-3 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-semibold text-xs flex items-center justify-between transition-all active:scale-98 cursor-pointer group"
+              >
+                <div className="flex items-center space-x-2.5">
+                  <div className="p-2 rounded-xl bg-cyan-500/20 text-cyan-300">
+                    <ImageIcon className="w-4 h-4" />
+                  </div>
+                  <span className="font-bold">Foto Schema &amp; Guida 4 Direzioni</span>
+                </div>
+                <span className="text-[10px] bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded-xl border border-cyan-500/30 font-bold uppercase tracking-wider flex items-center gap-1">
+                  <span>{isIsometricGuideOpen ? 'Chiudi' : 'Apri Menu'}</span>
+                  {isIsometricGuideOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </span>
+              </button>
+
+              {isIsometricGuideOpen && (
+                <div className="space-y-3 pt-1 animate-in fade-in duration-200">
+                  <div
+                    onClick={() => setFullscreenImage('/uploads/isometrie_collo_4_direzioni.jpg')}
+                    className="group relative rounded-2xl overflow-hidden border border-cyan-400/35 bg-black/70 cursor-pointer"
+                  >
+                    <img
+                      src="/uploads/isometrie_collo_4_direzioni.jpg"
+                      alt="Schema 4 direzioni isometrie collo contro mano"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src =
+                            'https://i.ibb.co/PsSsjKqq/Screenshot-2026-12-03-19-27-01-207-com-google-android-googlequicksearchbox-edit.jpg';
+                        }
+                      }}
+                      className="w-full max-h-60 object-contain p-1.5 group-hover:scale-[1.02] transition-transform"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex items-center justify-between px-3 py-2 pointer-events-none">
+                      <span className="text-[10px] font-bold text-cyan-200">Tocca per schermo intero</span>
+                      <Maximize2 className="w-3.5 h-3.5 text-cyan-300" />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-black/50 border border-white/10 space-y-1.5 text-[11px] text-gray-200">
+                    <strong className="text-cyan-300 block uppercase tracking-wider text-[10px]">
+                      Come si fanno (seduto o in piedi · schiena dritta, spalle giù)
+                    </strong>
+                    <ul className="list-disc pl-4 space-y-1">
+                      <li><strong>Avanti:</strong> palmo (o entrambi) sulla fronte; spingi in avanti come per annuire ma la mano blocca fermo tutto.</li>
+                      <li><strong>Dietro:</strong> mani dietro la nuca; spingi indietro contro le mani tenendo la testa ferma.</li>
+                      <li><strong>Destra (dx):</strong> palmo sul lato dx della testa/tempia; spingi verso destra senza piegare il collo.</li>
+                      <li><strong>Sinistra (sx):</strong> palmo sul lato sx della testa/tempia; spingi verso sinistra tenendo bloccato.</li>
+                    </ul>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-black/50 border border-emerald-500/25 space-y-1 text-[11px] text-gray-200">
+                    <strong className="text-emerald-300 block uppercase tracking-wider text-[10px]">
+                      3 Dettagli &amp; Serie (3 × 8–12 sec / direzione)
+                    </strong>
+                    <ul className="list-disc pl-4 space-y-1">
+                      <li><strong>Testa immobile:</strong> se cede o scatta stai spingendo troppo forte.</li>
+                      <li><strong>Spinta 20–30% &amp; respira 8–12s:</strong> mai in apnea; poi rilascia e cambia direzione.</li>
+                      <li><strong>3 giri completi:</strong> avanti → dietro → dx → sx (oppure 3 serie su una direzione prima di cambiare).</li>
+                      <li className="text-rose-300"><strong>Stop subito</strong> se senti dolore acuto, formicolio o fastidio articolare.</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Posture checklist alignment */}

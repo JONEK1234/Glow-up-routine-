@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Compass,
   CheckCircle2,
@@ -8,11 +8,14 @@ import {
   Scale,
   ShieldCheck,
   AlertTriangle,
-  Sparkles,
   Brain,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Target,
-  Droplets
+  Droplets,
+  Maximize2,
+  X
 } from 'lucide-react';
 import { NoteSectionViewId } from '../../utils/notesSearchIndex';
 
@@ -23,6 +26,8 @@ interface BussolaPianoQuotidianoViewProps {
 export const BussolaPianoQuotidianoView: React.FC<BussolaPianoQuotidianoViewProps> = ({
   onOpenSection
 }) => {
+  const [isIsoGuideOpen, setIsIsoGuideOpen] = useState(false);
+  const [isIsoPhotoFullscreen, setIsIsoPhotoFullscreen] = useState(false);
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
       {/* Intro / Bussola Quotidiana */}
@@ -143,11 +148,77 @@ export const BussolaPianoQuotidianoView: React.FC<BussolaPianoQuotidianoViewProp
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/35">
-            <strong className="text-cyan-300 block mb-0.5">
-              ★ Isometrie Contro la Mano (4 direzioni: avanti, dietro, dx, sx)
-            </strong>
-            <span className="text-white font-bold">3 × 8–12 sec per direzione</span> — Spingi leggermente contro palmo/dorso senza muovere la testa. Tensione profonda e sicura al 100%, zero slanci.
+          <div className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/35 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <strong className="text-cyan-300 block mb-0.5">
+                  ★ Isometrie Contro la Mano (4 direzioni: avanti, dietro, dx, sx)
+                </strong>
+                <span className="text-white font-bold">3 × 8–12 sec per direzione</span> — Spinta leggera (20–30%) come un braccio di ferro con la testa immobile al 100%, respirando senza apnea.
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsIsoGuideOpen((prev) => !prev)}
+                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-bold text-[10px] flex items-center gap-1 cursor-pointer"
+              >
+                <span>{isIsoGuideOpen ? 'Chiudi guida' : 'Guida + Foto'}</span>
+                {isIsoGuideOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            {isIsoGuideOpen && (
+              <div className="space-y-2.5 pt-2 border-t border-cyan-500/25">
+                <div
+                  onClick={() => setIsIsoPhotoFullscreen(true)}
+                  className="group relative rounded-xl overflow-hidden border border-cyan-400/35 bg-black/75 cursor-pointer"
+                >
+                  <img
+                    src="/uploads/isometrie_collo_4_direzioni.jpg"
+                    alt="Schema 4 direzioni isometrie collo contro mano"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src =
+                          'https://i.ibb.co/PsSsjKqq/Screenshot-2026-12-03-19-27-01-207-com-google-android-googlequicksearchbox-edit.jpg';
+                      }
+                    }}
+                    className="w-full max-h-56 object-contain p-1.5 group-hover:scale-[1.02] transition-transform"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex items-center justify-between px-3 py-1.5 pointer-events-none">
+                    <span className="text-[10px] font-bold text-cyan-200">
+                      Tocca per ingrandire lo schema
+                    </span>
+                    <Maximize2 className="w-3 h-3 text-cyan-300" />
+                  </div>
+                </div>
+
+                <div className="space-y-1 text-gray-200">
+                  <strong className="text-cyan-300 block">
+                    In pratica (seduto o in piedi · schiena dritta e spalle giù):
+                  </strong>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li><strong>Avanti:</strong> palmo sulla fronte; spingi come per annuire ma la mano blocca tutto.</li>
+                    <li><strong>Dietro:</strong> mani dietro la nuca; spingi indietro contro le mani tenendo fermo.</li>
+                    <li><strong>Destra / Sinistra:</strong> palmo su tempia dx o sx; spingi lateralmente senza piegare il collo.</li>
+                  </ul>
+                </div>
+
+                <div className="space-y-1 text-gray-200">
+                  <strong className="text-emerald-300 block">I 3 dettagli chiave &amp; serie:</strong>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li><strong>Testa immobile:</strong> se cede o scatta stai spingendo troppo forte.</li>
+                    <li><strong>20–30% forza + respira 8–12s:</strong> mai in apnea; fai 3 giri completi (avanti → dietro → dx → sx) o 3 serie per lato.</li>
+                    <li className="text-rose-300"><strong>Stop immediato</strong> su dolore acuto, formicolio o fastidio articolare.</li>
+                  </ul>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="p-3 rounded-xl bg-rose-950/25 border border-rose-500/30 flex items-start gap-2">
@@ -308,6 +379,36 @@ export const BussolaPianoQuotidianoView: React.FC<BussolaPianoQuotidianoViewProp
           <strong className="text-white">Promemoria mentale:</strong> quando hai dubbi, rileggi questa pagina. Stai già facendo le cose giuste.
         </span>
       </div>
+
+      {isIsoPhotoFullscreen && (
+        <div
+          onClick={() => setIsIsoPhotoFullscreen(false)}
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-lg flex items-center justify-center p-4 cursor-zoom-out"
+        >
+          <button
+            type="button"
+            onClick={() => setIsIsoPhotoFullscreen(false)}
+            aria-label="Chiudi immagine"
+            className="absolute top-5 right-5 p-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/20 cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src="/uploads/isometrie_collo_4_direzioni.jpg"
+            alt="Schema 4 direzioni isometrie collo contro mano"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = '1';
+                img.src =
+                  'https://i.ibb.co/PsSsjKqq/Screenshot-2026-12-03-19-27-01-207-com-google-android-googlequicksearchbox-edit.jpg';
+              }
+            }}
+            className="max-w-full max-h-[88vh] object-contain rounded-2xl border border-white/15 shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 };

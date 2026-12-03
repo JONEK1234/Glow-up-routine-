@@ -162,7 +162,7 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     sectionBadgeColor: 'amber',
     subTabId: 'muscoli_collo',
     subTitle: 'Capitolo 6: Collo (3 Serie + Isometrie 4 Direzioni), Parte Inconscia & Masticazione sui Molari',
-    text: 'Muscoli viso collo 3 serie 12 15 neck curl supino neck curl laterali sternocleidomastoideo SCM estensioni collo prono chin tucks 2 3 secondi pugno sotto mento bacio destra sinistra masticazione all aria a vuoto isometrie collo contro mano 4 direzioni avanti dietro destra sinistra 8 12 secondi rotazioni veloci da evitare parte inconscia lingua palato respirazione nasale check spalle testa molari leva meccanica ATM entrambi i lati dolore orecchio click.'
+    text: 'Muscoli viso collo 3 serie 12 15 neck curl supino neck curl laterali sternocleidomastoideo SCM estensioni collo prono chin tucks 2 3 secondi pugno sotto mento bacio destra sinistra masticazione all aria a vuoto isometrie collo contro mano 4 direzioni avanti dietro destra sinistra fronte nuca tempia braccio di ferro testa immobile spinta leggera 20 30 percento respira 8 12 secondi niente apnea 3 giri formicolio rotazioni veloci da evitare parte inconscia lingua palato respirazione nasale check spalle testa molari leva meccanica ATM entrambi i lati dolore orecchio click.'
   },
 
   // =========================================================================

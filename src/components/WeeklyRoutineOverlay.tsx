@@ -526,24 +526,32 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
     realTodayUnlockHhMm
   );
 
-  const handleToggleEarlyUnlock = () => {
+  const handleStartEarlyUnlock = () => {
     const freshNow = new Date();
     const freshTodayIso = getTodayLocalIso();
+    // Never overwrite if today's early rest was already started
+    if (planner.earlyUnlocks[freshTodayIso]) return;
+    const hh = String(freshNow.getHours()).padStart(2, '0');
+    const mm = String(freshNow.getMinutes()).padStart(2, '0');
+    onChangePlanner({
+      ...planner,
+      earlyUnlocks: {
+        ...planner.earlyUnlocks,
+        [freshTodayIso]: `${hh}:${mm}`
+      }
+    });
+  };
+
+  const handleCancelEarlyUnlock = () => {
+    const freshTodayIso = getTodayLocalIso();
+    if (!planner.earlyUnlocks[freshTodayIso]) return;
     const nextUnlocks = { ...planner.earlyUnlocks };
-    if (nextUnlocks[freshTodayIso]) {
-      delete nextUnlocks[freshTodayIso];
-    } else {
-      const hh = String(freshNow.getHours()).padStart(2, '0');
-      const mm = String(freshNow.getMinutes()).padStart(2, '0');
-      nextUnlocks[freshTodayIso] = `${hh}:${mm}`;
-    }
+    delete nextUnlocks[freshTodayIso];
     onChangePlanner({
       ...planner,
       earlyUnlocks: nextUnlocks,
       activeTimer:
-        planner.activeTimer?.sourceType === 'auto_free' && !nextUnlocks[freshTodayIso]
-          ? null
-          : planner.activeTimer
+        planner.activeTimer?.sourceType === 'auto_free' ? null : planner.activeTimer
     });
   };
 
@@ -868,7 +876,11 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                     )}
                     <span className="truncate">
                       {liveStatus.isInFreeTimeNow
-                        ? `Tempo Libero ORA · fino alle ${formatMinutesAsClock(
+                        ? `${
+                            realTodayUnlockHhMm
+                              ? `Riposo attivo dalle ${realTodayUnlockHhMm}`
+                              : 'Tempo Libero ORA'
+                          } · fino alle ${formatMinutesAsClock(
                             liveStatus.currentFreeEndMin ?? todayProfile.freeTimeWindowEndMin
                           )}`
                         : liveStatus.isSleepingNow
@@ -1007,7 +1019,7 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                   <div className="w-full px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[11px] font-extrabold text-emerald-200 truncate">
-                        Riposo avviato alle {realTodayUnlockHhMm} fino alle{' '}
+                        Riposo già attivo oggi (dalle {realTodayUnlockHhMm}) · fino alle{' '}
                         {formatMinutesAsClock(todayProfile.freeTimeWindowEndMin)}
                       </p>
                       <p className="text-[10px] font-semibold text-emerald-300/90">
@@ -1022,16 +1034,16 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={handleToggleEarlyUnlock}
-                      className="min-h-[36px] px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
+                      onClick={handleCancelEarlyUnlock}
+                      className="min-h-[44px] px-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
                     >
-                      Annulla
+                      Disattiva
                     </button>
                   </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={handleToggleEarlyUnlock}
+                    onClick={handleStartEarlyUnlock}
                     className="w-full min-h-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
                   >
                     <Zap className="w-4 h-4 shrink-0" />

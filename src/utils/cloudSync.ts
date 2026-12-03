@@ -400,6 +400,7 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
     rawRoutinePlanner?.earlyUnlocks && typeof rawRoutinePlanner.earlyUnlocks === 'object'
       ? Object.entries(rawRoutinePlanner.earlyUnlocks)
           .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'string')
+          .sort(([a], [b]) => a.localeCompare(b))
           .slice(-120)
       : [];
   const cleanEarlyUnlocks = Object.fromEntries(rawEarlyEntries);
@@ -560,10 +561,23 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
       }
       if (data.routinePlanner && typeof data.routinePlanner === 'object') {
         const rp = data.routinePlanner;
+        const remoteEarlyUnlocks: Record<string, string> =
+          rp.earlyUnlocks && typeof rp.earlyUnlocks === 'object' ? { ...rp.earlyUnlocks } : {};
+        const localEditMs = getLastLocalEditMs();
+        const remoteMs = typeof data.updatedAtMs === 'number' ? data.updatedAtMs : 0;
+        if (localEditMs > remoteMs) {
+          const localRp = safeJsonParse<RoutinePlannerState | null>(
+            window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
+            null
+          );
+          const todayIso = getTodayLocalIso();
+          if (localRp?.earlyUnlocks && localRp.earlyUnlocks[todayIso]) {
+            remoteEarlyUnlocks[todayIso] = localRp.earlyUnlocks[todayIso];
+          }
+        }
         const normalizedRp: RoutinePlannerState = {
           activities: Array.isArray(rp.activities) ? rp.activities : [],
-          earlyUnlocks:
-            rp.earlyUnlocks && typeof rp.earlyUnlocks === 'object' ? rp.earlyUnlocks : {},
+          earlyUnlocks: remoteEarlyUnlocks,
           autoTimerEnabled:
             typeof rp.autoTimerEnabled === 'boolean' ? rp.autoTimerEnabled : true,
           activeTimer: rp.activeTimer && typeof rp.activeTimer === 'object' ? rp.activeTimer : null
@@ -679,6 +693,15 @@ async function pushAppStateToFirestore() {
         routinePlanner: fields.routinePlanner,
         updatedAt: serverTimestamp()
       });
+    }
+
+    try {
+      window.localStorage.setItem(
+        SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS,
+        String(fields.updatedAtMs)
+      );
+    } catch {
+      // ignore
     }
 
     emitSyncStatus({
@@ -1117,10 +1140,11 @@ export function notifyLocalStorageKeyChanged(keyAlias: string, storageKey: strin
   if (appStateDebounceTimer !== null) {
     window.clearTimeout(appStateDebounceTimer);
   }
+  const delayMs = keyAlias === 'ROUTINE_PLANNER' ? 60 : 260;
   appStateDebounceTimer = window.setTimeout(() => {
     appStateDebounceTimer = null;
     void pushAppStateToFirestore();
-  }, 260);
+  }, delayMs);
 }
 
 function detachAllFirestoreListeners() {
@@ -1170,17 +1194,17 @@ function attachUserSyncListeners(user: User) {
       const localEditMs = getLastLocalEditMs();
       const myDeviceId = getOrCreateDeviceId();
 
-      // If we have local pre-login edits newer than remote on first attach, push merged/local
+      // If we have local edits newer than remote on first attach (same or different device), push local
       if (!initialAppStateHandled) {
         initialAppStateHandled = true;
-        if (localEditMs > remoteMs && hasAnyExistingLocalUserData() && data.deviceId !== myDeviceId) {
+        if (localEditMs > remoteMs && hasAnyExistingLocalUserData()) {
           void pushAppStateToFirestore();
           return;
         }
       }
 
-      // Skip applying our own pending local echoes
-      if (pending && data.deviceId === myDeviceId) {
+      // Skip applying our own pending local echoes or while a local push is queued
+      if ((pending && data.deviceId === myDeviceId) || appStateDebounceTimer !== null) {
         emitSyncStatus({
           status: navigator.onLine ? 'syncing' : 'offline_queued',
           hasPendingWrites: true
@@ -1193,7 +1217,10 @@ function attachUserSyncListeners(user: User) {
         10
       ) || 0;
 
-      if (data.deviceId !== myDeviceId || remoteMs > lastAppliedRemoteMs) {
+      if (
+        remoteMs > localEditMs &&
+        (data.deviceId !== myDeviceId || remoteMs > lastAppliedRemoteMs)
+      ) {
         applyRemoteAppStateToLocalStorage(data);
       }
 
@@ -1415,6 +1442,27 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
             : 'synced'
           : 'local_only'
       });
+    });
+
+    const flushPendingOnExit = () => {
+      if (!currentUser || !currentUser.emailVerified) return;
+      if (appStateDebounceTimer !== null) {
+        window.clearTimeout(appStateDebounceTimer);
+        appStateDebounceTimer = null;
+        void pushAppStateToFirestore();
+      }
+      if (postureDebounceTimer !== null) {
+        window.clearTimeout(postureDebounceTimer);
+        postureDebounceTimer = null;
+        void pushPostureToFirestore();
+      }
+    };
+
+    window.addEventListener('pagehide', flushPendingOnExit);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingOnExit();
+      }
     });
 
     window.addEventListener('offline', () => {

@@ -1497,14 +1497,101 @@ export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ on
               </div>
               <p className="text-gray-400 mt-0.5">Rientra il mento &quot;a cassetto&quot; tenendo lo sguardo orizzontale, senza incassare troppo.</p>
             </div>
-            <div className="p-2.5 rounded-xl bg-cyan-950/35 border border-cyan-500/40">
+            <div className="p-3 rounded-xl bg-cyan-950/35 border border-cyan-500/40 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <strong className="text-cyan-200">★ Isometrie collo contro mano (4 direzioni)</strong>
                 <span className="text-cyan-300 font-black shrink-0">3 × 8–12 sec / dir.</span>
               </div>
-              <p className="text-gray-300 mt-0.5">
-                Avanti, dietro, destra, sinistra: appoggia palmo o dorso contro fronte, nuca o lato testa e spingi con resistenza moderata senza muovere la testa. Tensione profonda su flessori, estensori e SCM con sicurezza altissima (zero slancio o colpo di frusta).
+
+              <p className="text-gray-200 leading-relaxed">
+                Immagina di fare un <strong>braccio di ferro con la tua stessa mano</strong>, ma con la testa che non si sposta nemmeno di un millimetro: il muscolo del collo si attiva e &quot;tira&quot; contro la mano, mentre la testa resta ferma come una roccia (zero slancio o colpo di frusta).
               </p>
+
+              {/* Immagine guida cliccabile */}
+              <div
+                onClick={() =>
+                  setFullscreenImage({
+                    url: '/uploads/isometrie_collo_4_direzioni.jpg',
+                    title: 'Isometrie Collo Contro Mano · 4 Direzioni (Avanti, Dietro, Destra, Sinistra)'
+                  })
+                }
+                className="group relative rounded-xl overflow-hidden border border-cyan-400/35 bg-black/75 cursor-pointer transition-all hover:border-cyan-300"
+              >
+                <img
+                  src="/uploads/isometrie_collo_4_direzioni.jpg"
+                  alt="Schema 4 direzioni isometrie collo contro mano"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallbackApplied) {
+                      img.dataset.fallbackApplied = '1';
+                      img.src =
+                        'https://i.ibb.co/PsSsjKqq/Screenshot-2026-12-03-19-27-01-207-com-google-android-googlequicksearchbox-edit.jpg';
+                    }
+                  }}
+                  className="w-full max-h-60 object-contain p-1.5 group-hover:scale-[1.02] transition-transform duration-300"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex items-center justify-between px-3 py-2 pointer-events-none">
+                  <span className="text-[10px] font-bold text-cyan-200">
+                    Schema 4 Direzioni · Tocca per ingrandire
+                  </span>
+                  <span className="p-1 rounded-lg bg-black/70 text-cyan-300 border border-white/20">
+                    <Maximize2 className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+
+              {/* 4 Direzioni */}
+              <div className="p-2.5 rounded-xl bg-black/50 border border-white/10 space-y-1.5">
+                <strong className="text-cyan-300 block uppercase tracking-wider text-[10px]">
+                  Come si fanno in pratica (seduto o in piedi · schiena dritta e spalle giù)
+                </strong>
+                <ul className="list-disc pl-4 space-y-1 text-gray-200">
+                  <li>
+                    <strong className="text-white">Avanti:</strong> metti il palmo (o entrambi i palmi) sulla fronte. Prova a spingere in avanti come per annuire, mentre la mano blocca ferma la fronte. La testa non si muove.
+                  </li>
+                  <li>
+                    <strong className="text-white">Dietro:</strong> metti le mani (o palmo/dorso) dietro la nuca. Spingi la testa indietro contro le mani tenendola ferma.
+                  </li>
+                  <li>
+                    <strong className="text-white">Destra (dx):</strong> appoggia mano/palmo sul lato destro della testa/tempia. Spingi verso destra con la testa mentre la mano oppone resistenza ferma, senza piegare il collo.
+                  </li>
+                  <li>
+                    <strong className="text-white">Sinistra (sx):</strong> appoggia la mano sul lato sinistro della testa/tempia. Spingi verso sinistra mentre la mano tiene bloccata la posizione.
+                  </li>
+                </ul>
+              </div>
+
+              {/* 3 Dettagli */}
+              <div className="p-2.5 rounded-xl bg-black/50 border border-emerald-500/25 space-y-1.5">
+                <strong className="text-emerald-300 block uppercase tracking-wider text-[10px]">
+                  I 3 dettagli che fanno tutta la differenza
+                </strong>
+                <ul className="list-disc pl-4 space-y-1 text-gray-200">
+                  <li>
+                    <strong className="text-white">La testa deve restare immobile:</strong> se si sposta, cede o scatta, stai spingendo troppo forte o lasciando vincere la mano.
+                  </li>
+                  <li>
+                    <strong className="text-white">Spinta leggera e graduale (20–30%):</strong> niente sforzi brutali; pensa al 20–30% della tua forza per sentire il muscolo lavorare pulito e sicuro.
+                  </li>
+                  <li>
+                    <strong className="text-white">Tieni 8–12 secondi e respira:</strong> respira normalmente per tutti gli 8–12s (mai in apnea), poi rilascia con calma e cambia direzione.
+                  </li>
+                </ul>
+              </div>
+
+              {/* Gestione Serie */}
+              <div className="p-2.5 rounded-xl bg-black/45 border border-white/10 space-y-1 text-gray-200">
+                <strong className="text-amber-300 block uppercase tracking-wider text-[10px]">
+                  Come gestire le serie (3 × 8–12 sec / direzione)
+                </strong>
+                <p>
+                  Fai un giro completo <strong>avanti → dietro → dx → sx</strong> (8–12s ciascuna), riposa un attimo e ripeti per <strong>3 giri totali</strong> (oppure finisci tutte le 3 serie su una direzione prima di cambiare).
+                </p>
+                <p className="text-rose-300 font-semibold">
+                  Se senti dolore acuto, formicolio o fastidio articolare (non semplice tensione muscolare), fermati subito e alleggerisci la spinta.
+                </p>
+              </div>
             </div>
             <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/10">
               <div className="flex items-center justify-between gap-2">
