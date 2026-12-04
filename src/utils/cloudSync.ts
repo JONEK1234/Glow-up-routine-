@@ -1,8 +1,28 @@
 import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getDocsFromServer,
+  onSnapshot,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  where
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
   ChecklistItem,
   HabitHistoryMap,
   PostureComparisonData,
   RoutinePlannerState,
+  ShavingAngle,
+  ShavingAnglePhotos,
+  ShavingExtraShot,
+  ShavingPhotoSlot,
   ShavingSession,
   UserNote,
   WaterLog
@@ -10,6 +30,8 @@ import {
 import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
 import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
 import { notifyAppDataUpdated } from './fullAppBackup';
+
+const SHARED_WORKSPACE_ID = 'glowup_vault_9f4k2m8p5q7w3x6z1c9v4b7n2m5r8t3y';
 
 export type SyncStatusKind =
   | 'local_only'
@@ -54,10 +76,9 @@ interface PendingSyncOps {
 const SYNC_META_KEYS = {
   DEVICE_ID: 'glowup_sync_device_id_v1',
   LAST_REMOTE_APPLIED_MS: 'glowup_sync_last_remote_applied_ms_v1',
-  LAST_REMOTE_VERSION: 'glowup_sync_last_remote_version_v1',
   LAST_REMOTE_DEVICE_ID: 'glowup_sync_last_remote_device_id_v1',
-  LAST_POSTURE_VERSION: 'glowup_sync_last_posture_version_v1',
-  LAST_SHAVING_VERSION: 'glowup_sync_last_shaving_version_v1',
+  LAST_SYNCED_AT_ISO: 'glowup_sync_last_synced_at_v1',
+  SYNCED_SHAVING_IDS: 'glowup_sync_known_shaving_ids_v1',
   PENDING_OPS: 'glowup_sync_pending_ops_v1'
 };
 
@@ -95,6 +116,15 @@ const APP_STATE_SECTION_ALIASES = [
   'ROUTINE_PLANNER'
 ] as const;
 
+const POSTURE_SLOT_KEYS = [
+  'normalPhotoUrl',
+  'normalPhotoUrl2',
+  'goodPhotoUrl',
+  'goodPhotoUrl2'
+] as const;
+
+const PHOTO_REF_PREFIX = 'firestore_photo://';
+
 let isInitialized = false;
 let applyingRemoteDepth = 0;
 let appStateDebounceTimer: number | null = null;
@@ -104,10 +134,52 @@ let rerunAppStatePushAfter = false;
 let isReconciling = false;
 let lastPullAtMs = 0;
 let shavingBridge: ShavingLocalBridge | null = null;
-let sseSource: EventSource | null = null;
+let workspaceRootEnsured = false;
+let unsubAppState: (() => void) | null = null;
+let unsubPosture: (() => void) | null = null;
+let unsubShaving: (() => void) | null = null;
 let pollIntervalId: number | null = null;
 
 const lastKnownHashes: Record<string, string> = {};
+
+function readInitialLastSyncedIso(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(SYNC_META_KEYS.LAST_SYNCED_AT_ISO);
+  } catch {
+    return null;
+  }
+}
+
+function saveLastSyncedIso(iso: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SYNC_META_KEYS.LAST_SYNCED_AT_ISO, iso);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadKnownSyncedShavingIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(SYNC_META_KEYS.SYNCED_SHAVING_IDS);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.filter((x) => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveKnownSyncedShavingIds(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SYNC_META_KEYS.SYNCED_SHAVING_IDS, JSON.stringify(Array.from(ids)));
+  } catch {
+    // ignore
+  }
+}
 
 function createEmptyPendingOps(): PendingSyncOps {
   return {
@@ -229,14 +301,21 @@ function hasAnyPendingSyncOps(ops: PendingSyncOps = loadPendingOps()): boolean {
 }
 
 let currentSyncState: SyncStatusSnapshot = {
-  status: 'synced',
+  status:
+    typeof navigator !== 'undefined' && !navigator.onLine
+      ? hasAnyPendingSyncOps()
+        ? 'offline_queued'
+        : 'offline_ready'
+      : hasAnyPendingSyncOps()
+      ? 'syncing'
+      : 'synced',
   isAuthReady: true,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
-  hasPendingWrites: false,
-  pendingChangesCount: 0,
+  hasPendingWrites: hasAnyPendingSyncOps(),
+  pendingChangesCount: countPendingOps(),
   userEmail: null,
   userUid: null,
-  lastSyncedAtIso: null,
+  lastSyncedAtIso: readInitialLastSyncedIso(),
   errorMessage: null
 };
 
@@ -244,6 +323,9 @@ const statusListeners = new Set<(snapshot: SyncStatusSnapshot) => void>();
 
 function emitSyncStatus(patch: Partial<SyncStatusSnapshot>) {
   const pendingCount = countPendingOps();
+  if (patch.lastSyncedAtIso) {
+    saveLastSyncedIso(patch.lastSyncedAtIso);
+  }
   currentSyncState = {
     ...currentSyncState,
     ...patch,
@@ -305,6 +387,10 @@ function safeJsonParse<T>(raw: string | null, fallback: T): T {
   }
 }
 
+function isIsoDate(val: unknown): val is string {
+  return typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim());
+}
+
 function sanitizeIsoDate(val: string | null | undefined, fallback: string): string {
   if (val && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return val.trim();
   return fallback;
@@ -313,6 +399,11 @@ function sanitizeIsoDate(val: string | null | undefined, fallback: string): stri
 function sanitizeId(raw: string, prefix = 'id'): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   return cleaned || `${prefix}_${Date.now()}`;
+}
+
+function sanitizeShortId(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  return cleaned || 'dev_default';
 }
 
 function stripUndefinedDeep<T>(value: T): T {
@@ -328,6 +419,86 @@ function stripUndefinedDeep<T>(value: T): T {
     return out as T;
   }
   return value;
+}
+
+function isNetworkOrOfflineError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return (
+    msg.includes('offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('network') ||
+    msg.includes('timeout') ||
+    msg.includes('failed to get document from server') ||
+    msg.includes('deadline-exceeded')
+  );
+}
+
+function isPermissionOrRuleError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return (
+    msg.includes('permission-denied') ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('invalid-argument')
+  );
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms = 12000): Promise<T> {
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('Sync timeout')), ms);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+  }
+}
+
+async function shrinkDataUrlIfNeeded(dataUrl: string, maxChars = 820000): Promise<string> {
+  if (!dataUrl || dataUrl.length <= maxChars || !dataUrl.startsWith('data:image')) {
+    return dataUrl.slice(0, maxChars);
+  }
+  if (typeof document === 'undefined') return dataUrl.slice(0, maxChars);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(dataUrl.slice(0, maxChars));
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const maxDim = 900;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl.slice(0, maxChars));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        let quality = 0.78;
+        let out = canvas.toDataURL('image/jpeg', quality);
+        while (out.length > maxChars && quality > 0.35) {
+          quality -= 0.12;
+          out = canvas.toDataURL('image/jpeg', quality);
+        }
+        resolve(out.length <= maxChars ? out : out.slice(0, maxChars));
+      } catch {
+        resolve(dataUrl.slice(0, maxChars));
+      }
+    };
+    img.src = dataUrl;
+  });
 }
 
 function snapshotLocalHashesFromStorage() {
@@ -377,11 +548,8 @@ function normalizeChecklistPostureHabit(
   }));
 }
 
-function buildAppStateFieldsFromLocalStorage() {
-  const waterRaw = safeJsonParse<WaterLog>(
-    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.WATER),
-    { currentLiters: 0, targetLiters: 2.5, history: [] }
-  );
+function sanitizeAppStatePayload(raw: Record<string, any>) {
+  const waterRaw = raw.waterLog && typeof raw.waterLog === 'object' ? raw.waterLog : {};
   const waterLog = {
     currentLiters:
       typeof waterRaw.currentLiters === 'number' && !Number.isNaN(waterRaw.currentLiters)
@@ -392,91 +560,79 @@ function buildAppStateFieldsFromLocalStorage() {
         ? Math.min(20, Math.max(0.5, waterRaw.targetLiters))
         : 2.5,
     history: Array.isArray(waterRaw.history)
-      ? stripUndefinedDeep(waterRaw.history.filter((x) => x && typeof x === 'object').slice(0, 50))
+      ? stripUndefinedDeep(waterRaw.history.filter((x: any) => x && typeof x === 'object').slice(0, 50))
       : []
   };
 
-  const checklistRaw = safeJsonParse<ChecklistItem[]>(
-    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.CHECKLIST),
-    []
-  );
-  const checklistItems = Array.isArray(checklistRaw)
-    ? stripUndefinedDeep(checklistRaw.filter((x) => x && typeof x === 'object').slice(0, 120))
+  const checklistItems = Array.isArray(raw.checklistItems)
+    ? stripUndefinedDeep(
+        raw.checklistItems.filter((x: any) => x && typeof x === 'object' && x.id).slice(0, 120)
+      )
     : [];
 
-  const habitHistory = stripUndefinedDeep(
-    safeJsonParse<HabitHistoryMap>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.HABIT_HISTORY),
-      {}
-    )
-  );
-  const medsHistory = stripUndefinedDeep(
-    safeJsonParse<Record<string, Record<string, boolean | string>>>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDS_HISTORY),
-      {}
-    )
-  );
+  const habitHistory: HabitHistoryMap = {};
+  if (raw.habitHistory && typeof raw.habitHistory === 'object') {
+    const entries = Object.entries(raw.habitHistory)
+      .filter(([k, v]) => isIsoDate(k) && v && typeof v === 'object')
+      .slice(-3650);
+    for (const [dateKey, dayMap] of entries) {
+      const cleanDay: Record<string, boolean> = {};
+      for (const [hid, val] of Object.entries(dayMap as Record<string, unknown>)) {
+        cleanDay[String(hid).slice(0, 100)] = Boolean(val);
+      }
+      habitHistory[dateKey] = cleanDay;
+    }
+  }
 
-  const checklistRoutineStart = sanitizeIsoDate(
-    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.CHECKLIST_ROUTINE_START),
-    DEFAULT_ROUTINE_START_ISO
-  );
-  const ryabStartDate = sanitizeIsoDate(
-    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.RYAB_START_DATE),
-    getTodayLocalIso()
-  );
-  const rawOrdine = window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ORDINE_START_DATE);
+  const medsHistory: Record<string, Record<string, boolean | string>> = {};
+  if (raw.medsHistory && typeof raw.medsHistory === 'object') {
+    const entries = Object.entries(raw.medsHistory)
+      .filter(([k, v]) => isIsoDate(k) && v && typeof v === 'object')
+      .slice(-3650);
+    for (const [dateKey, dayMap] of entries) {
+      const cleanDay: Record<string, boolean | string> = {};
+      for (const [mk, val] of Object.entries(dayMap as Record<string, unknown>)) {
+        if (typeof val === 'boolean' || typeof val === 'string') {
+          cleanDay[String(mk).slice(0, 100)] =
+            typeof val === 'string' ? val.slice(0, 300) : val;
+        }
+      }
+      medsHistory[dateKey] = cleanDay;
+    }
+  }
+
+  const checklistRoutineStart = sanitizeIsoDate(raw.checklistRoutineStart, DEFAULT_ROUTINE_START_ISO);
+  const ryabStartDate = sanitizeIsoDate(raw.ryabStartDate, getTodayLocalIso());
   const ordineStartDate =
-    rawOrdine && /^\d{4}-\d{2}-\d{2}$/.test(rawOrdine.trim()) ? rawOrdine.trim() : '';
+    typeof raw.ordineStartDate === 'string' && isIsoDate(raw.ordineStartDate)
+      ? raw.ordineStartDate.trim()
+      : '';
 
-  const streakRaw = window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STREAK);
-  const streakNum = streakRaw ? parseInt(streakRaw, 10) : 1;
+  const streakNum =
+    typeof raw.streak === 'number' ? raw.streak : parseInt(String(raw.streak ?? '1'), 10);
   const streak = Number.isNaN(streakNum) ? 1 : Math.min(36500, Math.max(0, streakNum));
 
-  const userNotes = stripUndefinedDeep(
-    safeJsonParse<unknown[]>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.USER_NOTES),
-      []
-    )
-      .filter((x) => Boolean(x && typeof x === 'object'))
-      .slice(0, 500)
-  );
-  const mediaLinks = stripUndefinedDeep(
-    safeJsonParse<unknown[]>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDIA_LINKS),
-      []
-    )
-      .filter((x) => Boolean(x && typeof x === 'object'))
-      .slice(0, 200)
-  );
-  const storeProducts = stripUndefinedDeep(
-    safeJsonParse<unknown[]>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STORE_PRODUCTS),
-      []
-    )
-      .filter((x) => Boolean(x && typeof x === 'object'))
-      .slice(0, 100)
-  );
-  const progressPhotos = stripUndefinedDeep(
-    safeJsonParse<any[]>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.PROGRESS_PHOTOS),
-      []
-    )
-      .filter((x) => Boolean(x && typeof x === 'object'))
-      .slice(0, 100)
-  );
+  const userNotes = Array.isArray(raw.userNotes)
+    ? stripUndefinedDeep(raw.userNotes.filter((x: any) => x && typeof x === 'object').slice(0, 500))
+    : [];
+  const mediaLinks = Array.isArray(raw.mediaLinks)
+    ? stripUndefinedDeep(raw.mediaLinks.filter((x: any) => x && typeof x === 'object').slice(0, 200))
+    : [];
+  const storeProducts = Array.isArray(raw.storeProducts)
+    ? stripUndefinedDeep(raw.storeProducts.filter((x: any) => x && typeof x === 'object').slice(0, 100))
+    : [];
+  const progressPhotos = Array.isArray(raw.progressPhotos)
+    ? stripUndefinedDeep(
+        raw.progressPhotos.filter((x: any) => x && typeof x === 'object').slice(0, 100)
+      )
+    : [];
 
-  const rawRoutinePlanner = safeJsonParse<RoutinePlannerState | null>(
-    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
-    null
-  );
+  const rawRp = raw.routinePlanner && typeof raw.routinePlanner === 'object' ? raw.routinePlanner : {};
   const sourceActivities = (
-    Array.isArray(rawRoutinePlanner?.activities)
-      ? rawRoutinePlanner.activities
-      : DEFAULT_FREE_TIME_ACTIVITIES
-  ).filter((a): a is NonNullable<typeof a> => Boolean(a && typeof a === 'object'));
+    Array.isArray(rawRp.activities) ? rawRp.activities : DEFAULT_FREE_TIME_ACTIVITIES
+  ).filter((a: any) => Boolean(a && typeof a === 'object'));
 
-  const cleanActivities = sourceActivities.slice(0, 100).map((a) =>
+  const cleanActivities = sourceActivities.slice(0, 100).map((a: any) =>
     stripUndefinedDeep({
       id: String(a.id || `act_${Date.now()}`).slice(0, 100),
       title: String(a.title || 'Attività').slice(0, 140),
@@ -498,14 +654,14 @@ function buildAppStateFieldsFromLocalStorage() {
   );
 
   const rawEarlyEntries =
-    rawRoutinePlanner?.earlyUnlocks && typeof rawRoutinePlanner.earlyUnlocks === 'object'
-      ? Object.entries(rawRoutinePlanner.earlyUnlocks)
-          .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'string')
+    rawRp.earlyUnlocks && typeof rawRp.earlyUnlocks === 'object'
+      ? Object.entries(rawRp.earlyUnlocks)
+          .filter(([k, v]) => isIsoDate(k) && typeof v === 'string')
           .sort(([a], [b]) => a.localeCompare(b))
           .slice(-120)
       : [];
 
-  const rawTimer = rawRoutinePlanner?.activeTimer;
+  const rawTimer = rawRp.activeTimer;
   const cleanActiveTimer =
     rawTimer && typeof rawTimer === 'object' && rawTimer.id
       ? {
@@ -527,9 +683,10 @@ function buildAppStateFieldsFromLocalStorage() {
       : null;
 
   return {
+    workspaceId: SHARED_WORKSPACE_ID,
     schemaVersion: 1,
-    deviceId: getOrCreateDeviceId(),
-    updatedAtMs: Date.now(),
+    deviceId: sanitizeShortId(String(raw.deviceId || getOrCreateDeviceId())),
+    updatedAtMs: typeof raw.updatedAtMs === 'number' ? raw.updatedAtMs : Date.now(),
     waterLog,
     checklistItems,
     habitHistory,
@@ -546,12 +703,76 @@ function buildAppStateFieldsFromLocalStorage() {
       activities: cleanActivities,
       earlyUnlocks: Object.fromEntries(rawEarlyEntries),
       autoTimerEnabled:
-        typeof rawRoutinePlanner?.autoTimerEnabled === 'boolean'
-          ? rawRoutinePlanner.autoTimerEnabled
-          : true,
+        typeof rawRp.autoTimerEnabled === 'boolean' ? rawRp.autoTimerEnabled : true,
       activeTimer: cleanActiveTimer
     }
   };
+}
+
+function buildAppStateFieldsFromLocalStorage() {
+  const waterLog = safeJsonParse<WaterLog>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.WATER),
+    { currentLiters: 0, targetLiters: 2.5, history: [] }
+  );
+  const checklistItems = safeJsonParse<ChecklistItem[]>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.CHECKLIST),
+    []
+  );
+  const habitHistory = safeJsonParse<HabitHistoryMap>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.HABIT_HISTORY),
+    {}
+  );
+  const medsHistory = safeJsonParse<Record<string, Record<string, boolean | string>>>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDS_HISTORY),
+    {}
+  );
+  const checklistRoutineStart =
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.CHECKLIST_ROUTINE_START) ||
+    DEFAULT_ROUTINE_START_ISO;
+  const ryabStartDate =
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.RYAB_START_DATE) || getTodayLocalIso();
+  const ordineStartDate =
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ORDINE_START_DATE) || '';
+  const streakRaw = window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STREAK);
+  const streak = streakRaw ? parseInt(streakRaw, 10) || 1 : 1;
+  const userNotes = safeJsonParse<unknown[]>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.USER_NOTES),
+    []
+  );
+  const mediaLinks = safeJsonParse<unknown[]>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDIA_LINKS),
+    []
+  );
+  const storeProducts = safeJsonParse<unknown[]>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STORE_PRODUCTS),
+    []
+  );
+  const progressPhotos = safeJsonParse<any[]>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.PROGRESS_PHOTOS),
+    []
+  );
+  const routinePlanner = safeJsonParse<RoutinePlannerState | null>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
+    null
+  );
+
+  return sanitizeAppStatePayload({
+    deviceId: getOrCreateDeviceId(),
+    updatedAtMs: Date.now(),
+    waterLog,
+    checklistItems,
+    habitHistory,
+    medsHistory,
+    checklistRoutineStart,
+    ryabStartDate,
+    ordineStartDate,
+    streak,
+    userNotes,
+    mediaLinks,
+    storeProducts,
+    progressPhotos,
+    routinePlanner
+  });
 }
 
 function hasMeaningfulLocalAppData(): boolean {
@@ -586,7 +807,7 @@ function hasMeaningfulLocalAppData(): boolean {
   return false;
 }
 
-function applyRemoteAppStateToLocalStorage(data: Record<string, any>, version?: number) {
+function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
   runAsRemoteUpdate(() => {
     try {
       if (data.waterLog) {
@@ -686,9 +907,6 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>, version?: 
           String(data.updatedAtMs)
         );
       }
-      if (typeof version === 'number') {
-        window.localStorage.setItem(SYNC_META_KEYS.LAST_REMOTE_VERSION, String(version));
-      }
       if (typeof data.deviceId === 'string') {
         window.localStorage.setItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID, data.deviceId);
       }
@@ -699,6 +917,196 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>, version?: 
   });
 
   notifyAppDataUpdated();
+}
+
+function mergeServerStateWithClientOps(
+  baseServerData: Record<string, any>,
+  incomingClientData: Record<string, any>,
+  ops?: PendingSyncOps | null
+): Record<string, any> {
+  if (!ops || !hasPendingAppStateOps(ops)) {
+    return sanitizeAppStatePayload(incomingClientData);
+  }
+
+  const dirty = ops.dirtySections || {};
+  const merged = JSON.parse(JSON.stringify(baseServerData)) as Record<string, any>;
+
+  // 1. Habit History
+  const nextHabitHistory: Record<string, Record<string, boolean>> =
+    merged.habitHistory && typeof merged.habitHistory === 'object' ? merged.habitHistory : {};
+  if (dirty.HABIT_HISTORY && incomingClientData.habitHistory) {
+    for (const [dateIso, dayMap] of Object.entries(incomingClientData.habitHistory)) {
+      if (!nextHabitHistory[dateIso] && dayMap && typeof dayMap === 'object') {
+        nextHabitHistory[dateIso] = { ...(dayMap as Record<string, boolean>) };
+      }
+    }
+  }
+  if (ops.habitDayResets) {
+    for (const dateIso of Object.keys(ops.habitDayResets)) {
+      delete nextHabitHistory[dateIso];
+    }
+  }
+  if (ops.habitOps) {
+    for (const [dateIso, dayOps] of Object.entries(ops.habitOps)) {
+      if (!isIsoDate(dateIso) || !dayOps || typeof dayOps !== 'object') continue;
+      const targetDay = { ...(nextHabitHistory[dateIso] || {}) };
+      for (const [habitId, op] of Object.entries(dayOps)) {
+        targetDay[habitId] = Boolean(op?.val);
+      }
+      nextHabitHistory[dateIso] = targetDay;
+    }
+  }
+  merged.habitHistory = nextHabitHistory;
+
+  // 2. Meds History
+  const nextMedsHistory: Record<string, Record<string, boolean | string>> =
+    merged.medsHistory && typeof merged.medsHistory === 'object' ? merged.medsHistory : {};
+  if (dirty.MEDS_HISTORY && incomingClientData.medsHistory) {
+    for (const [dateIso, dayMap] of Object.entries(incomingClientData.medsHistory)) {
+      if (!nextMedsHistory[dateIso] && dayMap && typeof dayMap === 'object') {
+        nextMedsHistory[dateIso] = { ...(dayMap as Record<string, boolean | string>) };
+      }
+    }
+  }
+  if (ops.medDayResets) {
+    for (const dateIso of Object.keys(ops.medDayResets)) {
+      delete nextMedsHistory[dateIso];
+    }
+  }
+  if (ops.medOps) {
+    for (const [dateIso, dayOps] of Object.entries(ops.medOps)) {
+      if (!isIsoDate(dateIso) || !dayOps || typeof dayOps !== 'object') continue;
+      const targetDay = { ...(nextMedsHistory[dateIso] || {}) };
+      for (const [medKey, op] of Object.entries(dayOps)) {
+        if (op && (typeof op.val === 'boolean' || typeof op.val === 'string')) {
+          targetDay[medKey] = op.val;
+        }
+      }
+      nextMedsHistory[dateIso] = targetDay;
+    }
+  }
+  merged.medsHistory = nextMedsHistory;
+
+  // 3. Checklist Items
+  const deletedChecklist = ops.deletedChecklistIds || {};
+  const checklistMap = new Map<string, any>();
+  const baseList = Array.isArray(merged.checklistItems) ? merged.checklistItems : [];
+  for (const item of baseList) {
+    if (item && item.id && !deletedChecklist[item.id]) {
+      checklistMap.set(item.id, item);
+    }
+  }
+  if (dirty.CHECKLIST && Array.isArray(incomingClientData.checklistItems)) {
+    for (const item of incomingClientData.checklistItems) {
+      if (item && item.id && !deletedChecklist[item.id] && !checklistMap.has(item.id)) {
+        checklistMap.set(item.id, item);
+      }
+    }
+  }
+  merged.checklistItems = Array.from(checklistMap.values()).slice(0, 120);
+
+  // 4. Routine Planner
+  const baseRp =
+    merged.routinePlanner && typeof merged.routinePlanner === 'object'
+      ? merged.routinePlanner
+      : { activities: [], earlyUnlocks: {}, autoTimerEnabled: true, activeTimer: null };
+  const clientRp =
+    incomingClientData.routinePlanner && typeof incomingClientData.routinePlanner === 'object'
+      ? incomingClientData.routinePlanner
+      : { activities: [], earlyUnlocks: {}, autoTimerEnabled: true, activeTimer: null };
+
+  const mergedEarlyUnlocks: Record<string, string> = {
+    ...(baseRp.earlyUnlocks && typeof baseRp.earlyUnlocks === 'object' ? baseRp.earlyUnlocks : {})
+  };
+  if (ops.earlyUnlockOps) {
+    for (const [dateIso, op] of Object.entries(ops.earlyUnlockOps)) {
+      if (!isIsoDate(dateIso)) continue;
+      if (!op || op.val === null) {
+        delete mergedEarlyUnlocks[dateIso];
+      } else {
+        mergedEarlyUnlocks[dateIso] = String(op.val).slice(0, 64);
+      }
+    }
+  }
+
+  const deletedActs = ops.deletedActivityIds || {};
+  const actMap = new Map<string, any>();
+  for (const act of Array.isArray(baseRp.activities) ? baseRp.activities : []) {
+    if (act && act.id && !deletedActs[act.id]) {
+      actMap.set(act.id, act);
+    }
+  }
+  if (dirty.ROUTINE_PLANNER && Array.isArray(clientRp.activities)) {
+    for (const act of clientRp.activities) {
+      if (act && act.id && !deletedActs[act.id]) {
+        const existingAct = actMap.get(act.id);
+        if (!existingAct) {
+          actMap.set(act.id, act);
+        } else {
+          const combinedDates = Array.from(
+            new Set([...(existingAct.completedDates || []), ...(act.completedDates || [])])
+          )
+            .sort()
+            .slice(-60);
+          actMap.set(act.id, { ...act, completedDates: combinedDates });
+        }
+      }
+    }
+  }
+  merged.routinePlanner = {
+    activities: Array.from(actMap.values()).slice(0, 100),
+    earlyUnlocks: mergedEarlyUnlocks,
+    autoTimerEnabled: dirty.ROUTINE_PLANNER
+      ? clientRp.autoTimerEnabled ?? baseRp.autoTimerEnabled ?? true
+      : baseRp.autoTimerEnabled ?? true,
+    activeTimer: dirty.ROUTINE_PLANNER ? clientRp.activeTimer ?? null : baseRp.activeTimer ?? null
+  };
+
+  // 5. User Notes
+  const deletedNotes = ops.deletedNoteIds || {};
+  const noteMap = new Map<string, any>();
+  if (dirty.USER_NOTES && Array.isArray(incomingClientData.userNotes)) {
+    for (const n of incomingClientData.userNotes) {
+      if (n && n.id && !deletedNotes[n.id]) noteMap.set(n.id, n);
+    }
+  }
+  for (const n of Array.isArray(merged.userNotes) ? merged.userNotes : []) {
+    if (n && n.id && !deletedNotes[n.id] && !noteMap.has(n.id)) {
+      noteMap.set(n.id, n);
+    }
+  }
+  merged.userNotes = Array.from(noteMap.values()).slice(0, 500);
+
+  // 6. Scalar & list sections
+  if (dirty.WATER && incomingClientData.waterLog) {
+    merged.waterLog = incomingClientData.waterLog;
+  }
+  if (dirty.CHECKLIST_ROUTINE_START && incomingClientData.checklistRoutineStart) {
+    merged.checklistRoutineStart = incomingClientData.checklistRoutineStart;
+  }
+  if (dirty.RYAB_START_DATE && incomingClientData.ryabStartDate) {
+    merged.ryabStartDate = incomingClientData.ryabStartDate;
+  }
+  if (dirty.ORDINE_START_DATE) {
+    merged.ordineStartDate = incomingClientData.ordineStartDate || '';
+  }
+  if (dirty.STREAK && typeof incomingClientData.streak === 'number') {
+    merged.streak = incomingClientData.streak;
+  }
+  if (dirty.MEDIA_LINKS && Array.isArray(incomingClientData.mediaLinks)) {
+    merged.mediaLinks = incomingClientData.mediaLinks;
+  }
+  if (dirty.STORE_PRODUCTS && Array.isArray(incomingClientData.storeProducts)) {
+    merged.storeProducts = incomingClientData.storeProducts;
+  }
+  if (dirty.PROGRESS_PHOTOS && Array.isArray(incomingClientData.progressPhotos)) {
+    merged.progressPhotos = incomingClientData.progressPhotos;
+  }
+
+  merged.deviceId = incomingClientData.deviceId;
+  merged.updatedAtMs = Date.now();
+
+  return sanitizeAppStatePayload(merged);
 }
 
 function recordDiffIntoPendingOps(
@@ -861,126 +1269,210 @@ function clearPendingAppStateOpsBefore(cutoffMs: number) {
   savePendingOps(ops);
 }
 
-async function pushAppStateToServer(keepalive = false): Promise<void> {
+async function ensureWorkspaceRoot(): Promise<void> {
+  if (workspaceRootEnsured) return;
+  const wsPath = `workspaces/${SHARED_WORKSPACE_ID}`;
+  const wsRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID);
+  const deviceId = getOrCreateDeviceId();
+
+  try {
+    const snap = await withTimeout(getDocFromServer(wsRef), 10000);
+    if (!snap.exists()) {
+      await withTimeout(
+        setDoc(wsRef, {
+          workspaceId: SHARED_WORKSPACE_ID,
+          schemaVersion: 1,
+          lastSyncDeviceId: deviceId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }),
+        10000
+      );
+    }
+    workspaceRootEnsured = true;
+  } catch (err) {
+    if (isNetworkOrOfflineError(err)) {
+      throw err;
+    }
+    if (isPermissionOrRuleError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, wsPath);
+    }
+    throw err;
+  }
+}
+
+async function pushAppStateToFirestore(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     emitSyncStatus({ isOnline: false, status: 'offline_queued' });
-    return;
+    return false;
   }
 
   if (isPushingAppState) {
     rerunAppStatePushAfter = true;
-    return;
+    return true;
   }
 
   isPushingAppState = true;
-  emitSyncStatus({ status: 'syncing' });
+  emitSyncStatus({ status: 'syncing', errorMessage: null });
+
+  const appStatePath = `workspaces/${SHARED_WORKSPACE_ID}/appState/main`;
+  const appStateRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'appState', 'main');
 
   try {
+    await ensureWorkspaceRoot();
+
     const pushStartMs = Date.now();
     const opsSnapshot = loadPendingOps();
     const fields = buildAppStateFieldsFromLocalStorage();
 
-    const resp = await fetch('/api/sync/state', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      keepalive,
-      body: JSON.stringify({
-        deviceId: fields.deviceId,
-        state: fields,
-        ops: opsSnapshot
-      })
-    });
+    const mergedResult = await withTimeout(
+      runTransaction(db, async (tx) => {
+        const snap = await tx.get(appStateRef);
+        if (!snap.exists()) {
+          const createPayload = {
+            ...fields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          };
+          tx.set(appStateRef, createPayload);
+          return fields;
+        }
 
-    if (!resp.ok) {
-      throw new Error(`Sync HTTP ${resp.status}`);
-    }
-
-    const json = (await resp.json()) as {
-      ok?: boolean;
-      version?: number;
-      state?: Record<string, any>;
-    };
+        const existingData = snap.data() as Record<string, any>;
+        const merged = mergeServerStateWithClientOps(existingData, fields, opsSnapshot);
+        tx.set(appStateRef, {
+          ...merged,
+          workspaceId: existingData.workspaceId || SHARED_WORKSPACE_ID,
+          schemaVersion: 1,
+          createdAt: existingData.createdAt || serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        return merged;
+      }),
+      15000
+    );
 
     clearPendingAppStateOpsBefore(pushStartMs);
 
-    // If newer ops arrived while request was in flight, wait for next push; otherwise apply merged state from server
-    if (json.state && !hasPendingAppStateOps()) {
-      applyRemoteAppStateToLocalStorage(json.state, json.version);
+    if (mergedResult && !hasPendingAppStateOps()) {
+      applyRemoteAppStateToLocalStorage(mergedResult);
     }
 
     emitSyncStatus({
+      isOnline: true,
       status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
       lastSyncedAtIso: new Date().toISOString(),
       errorMessage: null
     });
-  } catch {
+    return true;
+  } catch (err) {
+    if (isNetworkOrOfflineError(err)) {
+      emitSyncStatus({
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        status: 'offline_queued'
+      });
+      return false;
+    }
+    workspaceRootEnsured = false;
+    const msg = err instanceof Error ? err.message : String(err);
     emitSyncStatus({
-      isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
-      status: 'offline_queued'
+      status: 'error',
+      errorMessage: msg
     });
+    if (isPermissionOrRuleError(err)) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, appStatePath);
+      } catch {
+        // already logged rich FirestoreErrorInfo via handleFirestoreError
+      }
+    }
+    return false;
   } finally {
     isPushingAppState = false;
     if (rerunAppStatePushAfter) {
       rerunAppStatePushAfter = false;
       if (typeof navigator === 'undefined' || navigator.onLine) {
-        void pushAppStateToServer();
+        void pushAppStateToFirestore();
       }
     }
   }
 }
 
-async function pullAppStateFromServer(): Promise<void> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  if (isPushingAppState || appStateDebounceTimer !== null) return;
+async function pullAppStateFromFirestore(forceServer = false): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  if (isPushingAppState || appStateDebounceTimer !== null) return false;
+
+  const appStatePath = `workspaces/${SHARED_WORKSPACE_ID}/appState/main`;
+  const appStateRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'appState', 'main');
 
   try {
-    const resp = await fetch('/api/sync/state', { cache: 'no-store' });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as {
-      exists: boolean;
-      version: number;
-      updatedAtMs?: number;
-      deviceId?: string;
-      state: Record<string, any> | null;
-    };
+    const snap = await withTimeout(
+      forceServer ? getDocFromServer(appStateRef) : getDoc(appStateRef),
+      12000
+    );
 
-    if (!json.exists || !json.state) {
+    if (!snap.exists()) {
       if (hasMeaningfulLocalAppData()) {
-        await pushAppStateToServer();
+        return await markAppSectionsDirtyAndPush();
       }
-      return;
+      return true;
     }
 
     if (hasPendingAppStateOps()) {
-      await pushAppStateToServer();
-      return;
+      return await pushAppStateToFirestore();
     }
 
-    const lastVersion =
-      parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_VERSION) || '0', 10) || 0;
+    const remote = snap.data() as Record<string, any>;
     const lastMs =
       parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS) || '0', 10) || 0;
     const lastDev = window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID) || '';
 
-    const remoteMs = typeof json.state.updatedAtMs === 'number' ? json.state.updatedAtMs : 0;
-    const remoteDev = typeof json.state.deviceId === 'string' ? json.state.deviceId : '';
+    const remoteMs = typeof remote.updatedAtMs === 'number' ? remote.updatedAtMs : 0;
+    const remoteDev = typeof remote.deviceId === 'string' ? remote.deviceId : '';
 
-    if (json.version !== lastVersion || remoteMs !== lastMs || remoteDev !== lastDev) {
-      applyRemoteAppStateToLocalStorage(json.state, json.version);
+    if (remoteMs !== lastMs || remoteDev !== lastDev) {
+      applyRemoteAppStateToLocalStorage(remote);
     }
 
     emitSyncStatus({
-      status: 'synced',
+      status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
       isOnline: true,
       lastSyncedAtIso: new Date().toISOString(),
       errorMessage: null
     });
-  } catch {
-    // stay silent if offline/unreachable
+    return true;
+  } catch (err) {
+    if (isNetworkOrOfflineError(err)) {
+      emitSyncStatus({
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        status: hasAnyPendingSyncOps() ? 'offline_queued' : 'offline_ready'
+      });
+      return false;
+    }
+    if (isPermissionOrRuleError(err)) {
+      try {
+        handleFirestoreError(err, OperationType.GET, appStatePath);
+      } catch {
+        // logged structured diagnostics
+      }
+      emitSyncStatus({ status: 'error', errorMessage: 'Permessi Firestore non validi' });
+    }
+    return false;
   }
 }
 
-async function pushPostureToServer(keepalive = false): Promise<void> {
+async function markAppSectionsDirtyAndPush(): Promise<boolean> {
+  const nowMs = Date.now();
+  const ops = loadPendingOps();
+  for (const alias of APP_STATE_SECTION_ALIASES) {
+    ops.dirtySections[alias] = nowMs;
+  }
+  savePendingOps(ops);
+  snapshotLocalHashesFromStorage();
+  return await pushAppStateToFirestore();
+}
+
+async function pushPostureToFirestore(): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     emitSyncStatus({ isOnline: false, status: 'offline_queued' });
     return;
@@ -993,17 +1485,56 @@ async function pushPostureToServer(keepalive = false): Promise<void> {
   );
 
   try {
-    const resp = await fetch('/api/sync/posture', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      keepalive,
-      body: JSON.stringify({
-        deviceId: getOrCreateDeviceId(),
-        posture
-      })
-    });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as { version?: number };
+    await ensureWorkspaceRoot();
+
+    const slotsCol = collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'postureSlots');
+    const updatedAtStr = String(posture.updatedAt || '').slice(0, 64);
+    const notesStr = String(posture.notes || '').slice(0, 5000);
+
+    // 1. Meta slot (notes + updatedAt)
+    const metaRef = doc(slotsCol, 'meta');
+    const metaSnap = await withTimeout(getDoc(metaRef), 10000);
+    await withTimeout(
+      setDoc(metaRef, {
+        workspaceId: SHARED_WORKSPACE_ID,
+        slotId: 'meta',
+        value: '',
+        notes: notesStr,
+        updatedAtStr,
+        createdAt: metaSnap.exists() ? metaSnap.data().createdAt || serverTimestamp() : serverTimestamp(),
+        updatedAt: serverTimestamp()
+      }),
+      12000
+    );
+
+    // 2. Photo slots
+    for (const slotKey of POSTURE_SLOT_KEYS) {
+      const slotRef = doc(slotsCol, slotKey);
+      const rawVal = posture[slotKey] || '';
+      if (!rawVal) {
+        const existingSnap = await withTimeout(getDoc(slotRef), 10000);
+        if (existingSnap.exists()) {
+          await withTimeout(deleteDoc(slotRef), 10000);
+        }
+        continue;
+      }
+      const safeVal = await shrinkDataUrlIfNeeded(String(rawVal), 820000);
+      const slotSnap = await withTimeout(getDoc(slotRef), 10000);
+      await withTimeout(
+        setDoc(slotRef, {
+          workspaceId: SHARED_WORKSPACE_ID,
+          slotId: slotKey,
+          value: safeVal,
+          notes: '',
+          updatedAtStr,
+          createdAt: slotSnap.exists()
+            ? slotSnap.data().createdAt || serverTimestamp()
+            : serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }),
+        15000
+      );
+    }
 
     const ops = loadPendingOps();
     if (
@@ -1013,33 +1544,92 @@ async function pushPostureToServer(keepalive = false): Promise<void> {
       delete ops.dirtySections.POSTURE_COMPARISON;
       savePendingOps(ops);
     }
-    if (typeof json.version === 'number') {
-      window.localStorage.setItem(SYNC_META_KEYS.LAST_POSTURE_VERSION, String(json.version));
+
+    emitSyncStatus({
+      status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
+      lastSyncedAtIso: new Date().toISOString(),
+      errorMessage: null
+    });
+  } catch (err) {
+    if (isNetworkOrOfflineError(err)) {
+      emitSyncStatus({
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        status: 'offline_queued'
+      });
+      return;
     }
-  } catch {
-    // queued for next online sync
+    if (isPermissionOrRuleError(err)) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, `workspaces/${SHARED_WORKSPACE_ID}/postureSlots`);
+      } catch {
+        // logged
+      }
+    }
   }
 }
 
-async function pullPostureFromServer(): Promise<void> {
+function applyPostureSlotDocsToLocalStorage(docsData: Array<Record<string, any>>) {
+  if (loadPendingOps().dirtySections.POSTURE_COMPARISON) return;
+  if (docsData.length === 0) return;
+
+  const nextPosture: PostureComparisonData = {
+    normalPhotoUrl: '',
+    normalPhotoUrl2: '',
+    goodPhotoUrl: '',
+    goodPhotoUrl2: '',
+    notes: '',
+    updatedAt: ''
+  };
+
+  for (const d of docsData) {
+    if (d.slotId === 'meta') {
+      nextPosture.notes = typeof d.notes === 'string' ? d.notes : '';
+      nextPosture.updatedAt = typeof d.updatedAtStr === 'string' ? d.updatedAtStr : '';
+    } else if (
+      d.slotId === 'normalPhotoUrl' ||
+      d.slotId === 'normalPhotoUrl2' ||
+      d.slotId === 'goodPhotoUrl' ||
+      d.slotId === 'goodPhotoUrl2'
+    ) {
+      nextPosture[d.slotId] = typeof d.value === 'string' ? d.value : '';
+      if (!nextPosture.updatedAt && typeof d.updatedAtStr === 'string') {
+        nextPosture.updatedAt = d.updatedAtStr;
+      }
+    }
+  }
+
+  const currentLocal = safeJsonParse<PostureComparisonData>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON),
+    { normalPhotoUrl: '', normalPhotoUrl2: '', goodPhotoUrl: '', goodPhotoUrl2: '', notes: '' }
+  );
+  const nextJson = JSON.stringify(nextPosture);
+  if (nextJson !== JSON.stringify(currentLocal)) {
+    runAsRemoteUpdate(() => {
+      window.localStorage.setItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON, nextJson);
+      snapshotLocalHashesFromStorage();
+    });
+    notifyAppDataUpdated();
+  }
+}
+
+async function pullPostureFromFirestore(forceServer = false): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   if (postureDebounceTimer !== null) return;
 
   if (loadPendingOps().dirtySections.POSTURE_COMPARISON) {
-    await pushPostureToServer();
+    await pushPostureToFirestore();
     return;
   }
 
+  const colPath = `workspaces/${SHARED_WORKSPACE_ID}/postureSlots`;
   try {
-    const resp = await fetch('/api/sync/posture', { cache: 'no-store' });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as {
-      exists: boolean;
-      version: number;
-      posture: PostureComparisonData | null;
-    };
+    const q = query(
+      collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'postureSlots'),
+      where('workspaceId', '==', SHARED_WORKSPACE_ID)
+    );
+    const snap = await withTimeout(forceServer ? getDocsFromServer(q) : getDocs(q), 12000);
 
-    if (!json.exists || !json.posture) {
+    if (snap.empty) {
       const localPosture = safeJsonParse<PostureComparisonData | null>(
         window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON),
         null
@@ -1052,29 +1642,238 @@ async function pullPostureFromServer(): Promise<void> {
           localPosture.goodPhotoUrl2 ||
           localPosture.notes)
       ) {
-        await pushPostureToServer();
+        await pushPostureToFirestore();
       }
       return;
     }
 
-    const lastVersion =
-      parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_POSTURE_VERSION) || '0', 10) || 0;
-    const currentLocal = safeJsonParse<PostureComparisonData>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON),
-      { normalPhotoUrl: '', normalPhotoUrl2: '', goodPhotoUrl: '', goodPhotoUrl2: '', notes: '' }
-    );
-    const nextJson = JSON.stringify(json.posture);
-    if (json.version !== lastVersion || nextJson !== JSON.stringify(currentLocal)) {
-      runAsRemoteUpdate(() => {
-        window.localStorage.setItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON, nextJson);
-        window.localStorage.setItem(SYNC_META_KEYS.LAST_POSTURE_VERSION, String(json.version));
-        snapshotLocalHashesFromStorage();
-      });
-      notifyAppDataUpdated();
+    applyPostureSlotDocsToLocalStorage(snap.docs.map((d) => d.data()));
+  } catch (err) {
+    if (isPermissionOrRuleError(err)) {
+      try {
+        handleFirestoreError(err, OperationType.LIST, colPath);
+      } catch {
+        // logged
+      }
+    }
+  }
+}
+
+async function externalizeAndUploadShavingSlot(
+  slot: ShavingPhotoSlot | undefined,
+  sessionId: string,
+  photoKey: string
+): Promise<ShavingPhotoSlot | undefined> {
+  if (!slot || !slot.dataUrl) return slot;
+  if (!slot.dataUrl.startsWith('data:')) {
+    return stripUndefinedDeep(slot);
+  }
+  const photoId = sanitizeId(`${sessionId}_${photoKey}`, 'photo');
+  const safeDataUrl = await shrinkDataUrlIfNeeded(slot.dataUrl, 820000);
+  const photoRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'shavingPhotos', photoId);
+  const existing = await withTimeout(getDoc(photoRef), 10000);
+  await withTimeout(
+    setDoc(photoRef, {
+      workspaceId: SHARED_WORKSPACE_ID,
+      photoId,
+      sessionId,
+      dataUrl: safeDataUrl,
+      createdAt: existing.exists() ? existing.data().createdAt || serverTimestamp() : serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }),
+    15000
+  );
+
+  return stripUndefinedDeep({
+    ...slot,
+    id: slot.id || photoId,
+    dataUrl: `${PHOTO_REF_PREFIX}${photoId}`
+  });
+}
+
+async function resolveShavingSlotDataUrl(
+  slot: ShavingPhotoSlot | undefined
+): Promise<ShavingPhotoSlot | undefined> {
+  if (!slot || !slot.dataUrl) return slot;
+  if (!slot.dataUrl.startsWith(PHOTO_REF_PREFIX)) return slot;
+  const photoId = sanitizeId(slot.dataUrl.slice(PHOTO_REF_PREFIX.length), 'photo');
+  const photoRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'shavingPhotos', photoId);
+  try {
+    const snap = await withTimeout(getDoc(photoRef), 12000);
+    if (snap.exists() && typeof snap.data().dataUrl === 'string') {
+      return {
+        ...slot,
+        dataUrl: snap.data().dataUrl
+      };
     }
   } catch {
-    // ignore offline errors
+    // keep ref if temporarily offline
   }
+  return slot;
+}
+
+async function serializeShavingSessionForFirestore(
+  session: ShavingSession,
+  safeSessionId: string
+): Promise<Record<string, any>> {
+  const serializeAngle = async (
+    angleObj: ShavingAnglePhotos | undefined,
+    angleName: ShavingAngle
+  ): Promise<ShavingAnglePhotos> => {
+    const base = angleObj || {};
+    const beforeList = Array.isArray(base.beforeList) ? base.beforeList : [];
+    const afterList = Array.isArray(base.afterList) ? base.afterList : [];
+
+    const outBeforeList: ShavingPhotoSlot[] = [];
+    for (let i = 0; i < beforeList.length; i++) {
+      const uploaded = await externalizeAndUploadShavingSlot(
+        beforeList[i],
+        safeSessionId,
+        `${angleName}_b_${i}_${beforeList[i].id || i}`
+      );
+      if (uploaded) outBeforeList.push(uploaded);
+    }
+
+    const outAfterList: ShavingPhotoSlot[] = [];
+    for (let i = 0; i < afterList.length; i++) {
+      const uploaded = await externalizeAndUploadShavingSlot(
+        afterList[i],
+        safeSessionId,
+        `${angleName}_a_${i}_${afterList[i].id || i}`
+      );
+      if (uploaded) outAfterList.push(uploaded);
+    }
+
+    const outBefore =
+      outBeforeList[0] ||
+      (await externalizeAndUploadShavingSlot(base.before, safeSessionId, `${angleName}_b_main`));
+    const outAfter =
+      outAfterList[0] ||
+      (await externalizeAndUploadShavingSlot(base.after, safeSessionId, `${angleName}_a_main`));
+
+    return stripUndefinedDeep({
+      before: outBefore,
+      after: outAfter,
+      beforeList: outBeforeList,
+      afterList: outAfterList
+    });
+  };
+
+  const outExtras: ShavingExtraShot[] = [];
+  const rawExtras = Array.isArray(session.extraShots) ? session.extraShots.slice(0, 30) : [];
+  for (let idx = 0; idx < rawExtras.length; idx++) {
+    const ex = rawExtras[idx];
+    const bList: ShavingPhotoSlot[] = [];
+    for (let i = 0; i < (ex.beforeList || []).length; i++) {
+      const u = await externalizeAndUploadShavingSlot(
+        ex.beforeList[i],
+        safeSessionId,
+        `ex_${idx}_b_${i}`
+      );
+      if (u) bList.push(u);
+    }
+    const aList: ShavingPhotoSlot[] = [];
+    for (let i = 0; i < (ex.afterList || []).length; i++) {
+      const u = await externalizeAndUploadShavingSlot(
+        ex.afterList[i],
+        safeSessionId,
+        `ex_${idx}_a_${i}`
+      );
+      if (u) aList.push(u);
+    }
+    outExtras.push({
+      id: String(ex.id || `extra_${idx}`).slice(0, 120),
+      label: String(ex.label || 'Foto Extra').slice(0, 120),
+      beforeList: bList,
+      afterList: aList
+    });
+  }
+
+  return {
+    workspaceId: SHARED_WORKSPACE_ID,
+    id: safeSessionId,
+    createdAtIso: String(session.createdAtIso || new Date().toISOString()).slice(0, 64),
+    updatedAtIso: String(session.updatedAtIso || session.createdAtIso || new Date().toISOString()).slice(
+      0,
+      64
+    ),
+    dayLabel: String(session.dayLabel || '').slice(0, 32),
+    dateStr: String(session.dateStr || '').slice(0, 32),
+    timeStr: String(session.timeStr || '').slice(0, 32),
+    title: String(session.title || 'Sessione Rasatura').trim().slice(0, 200) || 'Sessione Rasatura',
+    notes: String(session.notes || '').slice(0, 10000),
+    photos: {
+      left: await serializeAngle(session.photos?.left, 'left'),
+      front: await serializeAngle(session.photos?.front, 'front'),
+      right: await serializeAngle(session.photos?.right, 'right')
+    },
+    extraShots: outExtras
+  };
+}
+
+async function hydrateShavingSessionFromFirestore(
+  raw: Record<string, any>
+): Promise<ShavingSession> {
+  const hydrateAngle = async (
+    angleObj: ShavingAnglePhotos | undefined
+  ): Promise<ShavingAnglePhotos> => {
+    const base = angleObj || {};
+    const beforeList = await Promise.all(
+      (Array.isArray(base.beforeList) ? base.beforeList : []).map((s) =>
+        resolveShavingSlotDataUrl(s)
+      )
+    );
+    const afterList = await Promise.all(
+      (Array.isArray(base.afterList) ? base.afterList : []).map((s) =>
+        resolveShavingSlotDataUrl(s)
+      )
+    );
+    const cleanBeforeList = beforeList.filter((x): x is ShavingPhotoSlot => Boolean(x));
+    const cleanAfterList = afterList.filter((x): x is ShavingPhotoSlot => Boolean(x));
+
+    const before =
+      cleanBeforeList[0] || (await resolveShavingSlotDataUrl(base.before)) || undefined;
+    const after =
+      cleanAfterList[0] || (await resolveShavingSlotDataUrl(base.after)) || undefined;
+
+    return {
+      before,
+      after,
+      beforeList: cleanBeforeList,
+      afterList: cleanAfterList
+    };
+  };
+
+  const rawExtras = Array.isArray(raw.extraShots) ? raw.extraShots : [];
+  const extraShots: ShavingExtraShot[] = await Promise.all(
+    rawExtras.map(async (ex: ShavingExtraShot) => ({
+      id: ex.id,
+      label: ex.label,
+      beforeList: (
+        await Promise.all((ex.beforeList || []).map((s) => resolveShavingSlotDataUrl(s)))
+      ).filter((x): x is ShavingPhotoSlot => Boolean(x)),
+      afterList: (
+        await Promise.all((ex.afterList || []).map((s) => resolveShavingSlotDataUrl(s)))
+      ).filter((x): x is ShavingPhotoSlot => Boolean(x))
+    }))
+  );
+
+  return {
+    id: String(raw.id),
+    createdAtIso: String(raw.createdAtIso),
+    updatedAtIso: String(raw.updatedAtIso || raw.createdAtIso),
+    dayLabel: String(raw.dayLabel || ''),
+    dateStr: String(raw.dateStr || ''),
+    timeStr: String(raw.timeStr || ''),
+    title: String(raw.title || 'Sessione Rasatura'),
+    notes: String(raw.notes || ''),
+    photos: {
+      left: await hydrateAngle(raw.photos?.left),
+      front: await hydrateAngle(raw.photos?.front),
+      right: await hydrateAngle(raw.photos?.right)
+    },
+    extraShots
+  };
 }
 
 export async function pushShavingSessionToFirestore(session: ShavingSession): Promise<void> {
@@ -1092,17 +1891,22 @@ export async function pushShavingSessionToFirestore(session: ShavingSession): Pr
     return;
   }
 
+  const sessionPath = `workspaces/${SHARED_WORKSPACE_ID}/shavingSessions/${safeId}`;
   try {
-    const resp = await fetch('/api/sync/shaving/upsert', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        deviceId: getOrCreateDeviceId(),
-        session: { ...session, id: safeId }
-      })
-    });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as { version?: number };
+    await ensureWorkspaceRoot();
+    const payload = await serializeShavingSessionForFirestore(session, safeId);
+    const sessionRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'shavingSessions', safeId);
+    const existing = await withTimeout(getDoc(sessionRef), 10000);
+    await withTimeout(
+      setDoc(sessionRef, {
+        ...payload,
+        createdAt: existing.exists()
+          ? existing.data().createdAt || serverTimestamp()
+          : serverTimestamp(),
+        updatedAt: serverTimestamp()
+      }),
+      15000
+    );
 
     const latestOps = loadPendingOps();
     if (
@@ -1112,15 +1916,31 @@ export async function pushShavingSessionToFirestore(session: ShavingSession): Pr
       delete latestOps.pendingShavingUpsertIds[safeId];
       savePendingOps(latestOps);
     }
-    if (typeof json.version === 'number') {
-      window.localStorage.setItem(SYNC_META_KEYS.LAST_SHAVING_VERSION, String(json.version));
-    }
+
+    const known = loadKnownSyncedShavingIds();
+    known.add(safeId);
+    saveKnownSyncedShavingIds(known);
+
     emitSyncStatus({
       status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
-      lastSyncedAtIso: new Date().toISOString()
+      lastSyncedAtIso: new Date().toISOString(),
+      errorMessage: null
     });
-  } catch {
-    emitSyncStatus({ isOnline: false, status: 'offline_queued' });
+  } catch (err) {
+    if (isNetworkOrOfflineError(err)) {
+      emitSyncStatus({
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        status: 'offline_queued'
+      });
+      return;
+    }
+    if (isPermissionOrRuleError(err)) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, sessionPath);
+      } catch {
+        // logged
+      }
+    }
   }
 }
 
@@ -1139,17 +1959,26 @@ export async function deleteShavingSessionFromFirestore(sessionId: string): Prom
     return;
   }
 
+  const sessionPath = `workspaces/${SHARED_WORKSPACE_ID}/shavingSessions/${safeId}`;
   try {
-    const resp = await fetch('/api/sync/shaving/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        deviceId: getOrCreateDeviceId(),
-        sessionId: safeId
-      })
-    });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as { version?: number };
+    const sessionRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'shavingSessions', safeId);
+    await withTimeout(deleteDoc(sessionRef), 12000);
+
+    // Clean up associated photo docs
+    try {
+      const photosQ = query(
+        collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'shavingPhotos'),
+        where('workspaceId', '==', SHARED_WORKSPACE_ID)
+      );
+      const photoSnaps = await withTimeout(getDocs(photosQ), 10000);
+      for (const pSnap of photoSnaps.docs) {
+        if (pSnap.data().sessionId === safeId) {
+          await deleteDoc(pSnap.ref);
+        }
+      }
+    } catch {
+      // non-fatal cleanup
+    }
 
     const latestOps = loadPendingOps();
     if (
@@ -1159,22 +1988,115 @@ export async function deleteShavingSessionFromFirestore(sessionId: string): Prom
       delete latestOps.pendingShavingDeleteIds[safeId];
       savePendingOps(latestOps);
     }
-    if (typeof json.version === 'number') {
-      window.localStorage.setItem(SYNC_META_KEYS.LAST_SHAVING_VERSION, String(json.version));
-    }
+
+    const known = loadKnownSyncedShavingIds();
+    known.delete(safeId);
+    saveKnownSyncedShavingIds(known);
+
     emitSyncStatus({
       status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
-      lastSyncedAtIso: new Date().toISOString()
+      lastSyncedAtIso: new Date().toISOString(),
+      errorMessage: null
     });
-  } catch {
-    emitSyncStatus({ isOnline: false, status: 'offline_queued' });
+  } catch (err) {
+    if (isNetworkOrOfflineError(err)) {
+      emitSyncStatus({
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        status: 'offline_queued'
+      });
+      return;
+    }
+    if (isPermissionOrRuleError(err)) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, sessionPath);
+      } catch {
+        // logged
+      }
+    }
   }
 }
 
-async function syncShavingWithServer(): Promise<void> {
+async function applyRemoteShavingDocs(remoteDocs: Array<Record<string, any>>): Promise<void> {
+  if (!shavingBridge) return;
+  const localSessions = await shavingBridge.getAllSessions();
+  const latestOps = loadPendingOps();
+  const knownSynced = loadKnownSyncedShavingIds();
+
+  const remoteIdSet = new Set(remoteDocs.map((d) => String(d.id)));
+  const remoteMap = new Map(remoteDocs.map((d) => [String(d.id), d]));
+
+  if (remoteDocs.length === 0) {
+    for (const ls of localSessions) {
+      const safeId = sanitizeId(ls.id, 'shave');
+      if (
+        !latestOps.pendingShavingDeleteIds[safeId] &&
+        ls.id !== 'shave_prima_rasatura_2026_11_14'
+      ) {
+        await pushShavingSessionToFirestore(ls);
+      }
+    }
+    return;
+  }
+
+  for (const ls of localSessions) {
+    const safeId = sanitizeId(ls.id, 'shave');
+    if (
+      !remoteIdSet.has(safeId) &&
+      !knownSynced.has(safeId) &&
+      !latestOps.pendingShavingDeleteIds[safeId] &&
+      ls.id !== 'shave_prima_rasatura_2026_11_14'
+    ) {
+      await pushShavingSessionToFirestore(ls);
+    }
+  }
+
+  const sessionsToImport: ShavingSession[] = [];
+  const localMap = new Map(localSessions.map((ls) => [sanitizeId(ls.id, 'shave'), ls]));
+
+  for (const rDoc of remoteDocs) {
+    const sid = String(rDoc.id);
+    if (latestOps.pendingShavingDeleteIds[sid] || latestOps.pendingShavingUpsertIds[sid]) {
+      continue;
+    }
+    const localMatch = localMap.get(sid);
+    if (!localMatch || localMatch.updatedAtIso !== rDoc.updatedAtIso) {
+      const hydrated = await hydrateShavingSessionFromFirestore(rDoc);
+      sessionsToImport.push(hydrated);
+    }
+  }
+
+  await runAsRemoteUpdateAsync(async () => {
+    if (!shavingBridge) return;
+    for (const knownId of Array.from(knownSynced)) {
+      if (
+        !remoteMap.has(knownId) &&
+        !latestOps.pendingShavingUpsertIds[knownId] &&
+        knownId !== 'shave_prima_rasatura_2026_11_14'
+      ) {
+        await shavingBridge.deleteSession(knownId);
+        knownSynced.delete(knownId);
+      }
+    }
+    if (sessionsToImport.length > 0) {
+      await shavingBridge.importSessions(sessionsToImport);
+    }
+  });
+
+  for (const id of remoteIdSet) {
+    knownSynced.add(id);
+  }
+  saveKnownSyncedShavingIds(knownSynced);
+
+  if (sessionsToImport.length > 0) {
+    notifyAppDataUpdated();
+  }
+}
+
+async function syncShavingWithFirestore(forceServer = false): Promise<void> {
   if (!shavingBridge) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
+  const colPath = `workspaces/${SHARED_WORKSPACE_ID}/shavingSessions`;
   try {
     const ops = loadPendingOps();
     for (const delId of Object.keys(ops.pendingShavingDeleteIds)) {
@@ -1190,62 +2112,20 @@ async function syncShavingWithServer(): Promise<void> {
       }
     }
 
-    const resp = await fetch('/api/sync/shaving', { cache: 'no-store' });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as {
-      exists: boolean;
-      version: number;
-      sessions: ShavingSession[];
-      deletedIds: string[];
-    };
-
-    if (!json.exists) {
-      for (const ls of localSessions) {
-        const safeId = sanitizeId(ls.id, 'shave');
-        if (
-          !loadPendingOps().pendingShavingDeleteIds[safeId] &&
-          ls.id !== 'shave_prima_rasatura_2026_11_14'
-        ) {
-          await pushShavingSessionToFirestore(ls);
-        }
-      }
-      return;
-    }
-
-    const latestOps = loadPendingOps();
-    const remoteSessions = (json.sessions || []).filter(
-      (s) => !latestOps.pendingShavingDeleteIds[s.id] && !latestOps.pendingShavingUpsertIds[s.id]
+    const q = query(
+      collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'shavingSessions'),
+      where('workspaceId', '==', SHARED_WORKSPACE_ID)
     );
-    const deletedSet = new Set(json.deletedIds || []);
-    const remoteIdSet = new Set(remoteSessions.map((s) => s.id));
-
-    for (const ls of localSessions) {
-      const safeId = sanitizeId(ls.id, 'shave');
-      if (
-        !remoteIdSet.has(safeId) &&
-        !deletedSet.has(safeId) &&
-        !latestOps.pendingShavingDeleteIds[safeId] &&
-        ls.id !== 'shave_prima_rasatura_2026_11_14'
-      ) {
-        await pushShavingSessionToFirestore(ls);
+    const snap = await withTimeout(forceServer ? getDocsFromServer(q) : getDocs(q), 12000);
+    await applyRemoteShavingDocs(snap.docs.map((d) => d.data()));
+  } catch (err) {
+    if (isPermissionOrRuleError(err)) {
+      try {
+        handleFirestoreError(err, OperationType.LIST, colPath);
+      } catch {
+        // logged
       }
     }
-
-    await runAsRemoteUpdateAsync(async () => {
-      if (!shavingBridge) return;
-      for (const delId of deletedSet) {
-        if (!latestOps.pendingShavingUpsertIds[delId]) {
-          await shavingBridge.deleteSession(delId);
-        }
-      }
-      if (remoteSessions.length > 0) {
-        await shavingBridge.importSessions(remoteSessions);
-      }
-    });
-    window.localStorage.setItem(SYNC_META_KEYS.LAST_SHAVING_VERSION, String(json.version));
-    notifyAppDataUpdated();
-  } catch {
-    // stay silent offline
   }
 }
 
@@ -1269,8 +2149,8 @@ export function notifyLocalStorageKeyChanged(keyAlias: string, storageKey: strin
     emitSyncStatus({ status: 'syncing' });
     postureDebounceTimer = window.setTimeout(() => {
       postureDebounceTimer = null;
-      void pushPostureToServer();
-    }, 80);
+      void pushPostureToFirestore();
+    }, 100);
     return;
   }
 
@@ -1278,67 +2158,224 @@ export function notifyLocalStorageKeyChanged(keyAlias: string, storageKey: strin
   emitSyncStatus({ status: 'syncing' });
   appStateDebounceTimer = window.setTimeout(() => {
     appStateDebounceTimer = null;
-    void pushAppStateToServer();
-  }, 15);
+    void pushAppStateToFirestore();
+  }, 40);
 }
 
-async function reconcileAll(force = false): Promise<void> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  if (isReconciling) return;
+async function reconcileAll(forceServer = false): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    emitSyncStatus({
+      isOnline: false,
+      status: hasAnyPendingSyncOps() ? 'offline_queued' : 'offline_ready'
+    });
+    return false;
+  }
+  if (isReconciling) return false;
 
   const now = Date.now();
   const hasPending = hasAnyPendingSyncOps();
-  if (!hasPending && !force && now - lastPullAtMs < 3500) return;
+  if (!hasPending && !forceServer && now - lastPullAtMs < 4000) return true;
 
   isReconciling = true;
   lastPullAtMs = now;
+  let appOk = true;
   try {
     if (hasPendingAppStateOps()) {
-      await pushAppStateToServer();
+      appOk = await pushAppStateToFirestore();
     } else {
-      await pullAppStateFromServer();
+      appOk = await pullAppStateFromFirestore(forceServer);
     }
-    await pullPostureFromServer();
-    await syncShavingWithServer();
+    await pullPostureFromFirestore(forceServer);
+    await syncShavingWithFirestore(forceServer);
+    return appOk;
   } finally {
     isReconciling = false;
   }
 }
 
-function attachSseListener() {
-  if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
-  if (sseSource) {
+export async function uploadAllNow(): Promise<{
+  ok: boolean;
+  status: SyncStatusSnapshot;
+  message: string;
+}> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    emitSyncStatus({
+      isOnline: false,
+      status: hasAnyPendingSyncOps() ? 'offline_queued' : 'offline_ready'
+    });
+    return {
+      ok: false,
+      status: currentSyncState,
+      message: 'Sei offline: i dati sono salvati sul telefono e si caricheranno appena torna internet.'
+    };
+  }
+
+  if (appStateDebounceTimer !== null) {
+    window.clearTimeout(appStateDebounceTimer);
+    appStateDebounceTimer = null;
+  }
+  if (postureDebounceTimer !== null) {
+    window.clearTimeout(postureDebounceTimer);
+    postureDebounceTimer = null;
+  }
+
+  emitSyncStatus({ status: 'syncing', errorMessage: null });
+
+  let pushedOk = true;
+  if (hasPendingAppStateOps()) {
+    pushedOk = await pushAppStateToFirestore();
+  } else {
+    const appStateRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'appState', 'main');
     try {
-      sseSource.close();
-    } catch {
-      // ignore
+      const serverSnap = await withTimeout(getDocFromServer(appStateRef), 10000);
+      if (!serverSnap.exists() && hasMeaningfulLocalAppData()) {
+        pushedOk = await markAppSectionsDirtyAndPush();
+      } else {
+        pushedOk = await pullAppStateFromFirestore(true);
+      }
+    } catch (err) {
+      if (isNetworkOrOfflineError(err)) {
+        emitSyncStatus({
+          isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+          status: hasAnyPendingSyncOps() ? 'offline_queued' : 'offline_ready'
+        });
+        return {
+          ok: false,
+          status: currentSyncState,
+          message: 'Connessione instabile: modifiche salvate sul telefono, riprova tra poco.'
+        };
+      }
+      pushedOk = false;
     }
   }
-  try {
-    const es = new EventSource('/api/sync/events');
-    es.addEventListener('sync', (evt: MessageEvent) => {
-      try {
-        const payload = JSON.parse(evt.data) as {
-          kind: 'state' | 'posture' | 'shaving';
-          deviceId?: string;
-        };
-        if (payload.deviceId && payload.deviceId === getOrCreateDeviceId()) {
+
+  if (loadPendingOps().dirtySections.POSTURE_COMPARISON) {
+    await pushPostureToFirestore();
+  } else {
+    await pullPostureFromFirestore(true);
+  }
+
+  await syncShavingWithFirestore(true);
+
+  if (pushedOk && !hasAnyPendingSyncOps()) {
+    const syncedIso = new Date().toISOString();
+    emitSyncStatus({
+      status: 'synced',
+      isOnline: true,
+      lastSyncedAtIso: syncedIso,
+      errorMessage: null
+    });
+    return {
+      ok: true,
+      status: currentSyncState,
+      message: 'Tutti i dati sono caricati e aggiornati!'
+    };
+  }
+
+  return {
+    ok: false,
+    status: currentSyncState,
+    message:
+      currentSyncState.errorMessage ||
+      'Alcuni dati sono ancora in coda locale. Riprova quando la rete è stabile.'
+  };
+}
+
+function attachFirestoreListeners() {
+  if (typeof window === 'undefined') return;
+
+  if (!unsubAppState) {
+    const appStatePath = `workspaces/${SHARED_WORKSPACE_ID}/appState/main`;
+    const appStateRef = doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'appState', 'main');
+    unsubAppState = onSnapshot(
+      appStateRef,
+      (snapshot) => {
+        if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+        if (!snapshot.exists()) return;
+        if (isPushingAppState || appStateDebounceTimer !== null || hasPendingAppStateOps()) return;
+
+        const remote = snapshot.data() as Record<string, any>;
+        const lastMs =
+          parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS) || '0', 10) ||
+          0;
+        const lastDev =
+          window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID) || '';
+        const remoteMs = typeof remote.updatedAtMs === 'number' ? remote.updatedAtMs : 0;
+        const remoteDev = typeof remote.deviceId === 'string' ? remote.deviceId : '';
+
+        if (remoteMs !== lastMs || remoteDev !== lastDev) {
+          applyRemoteAppStateToLocalStorage(remote);
+        }
+
+        emitSyncStatus({
+          status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
+          isOnline: true,
+          lastSyncedAtIso: new Date().toISOString(),
+          errorMessage: null
+        });
+      },
+      (error) => {
+        if (isPermissionOrRuleError(error)) {
+          try {
+            handleFirestoreError(error, OperationType.GET, appStatePath);
+          } catch {
+            // logged
+          }
+          emitSyncStatus({ status: 'error', errorMessage: 'Errore permessi Firestore' });
+        }
+      }
+    );
+  }
+
+  if (!unsubPosture) {
+    const posturePath = `workspaces/${SHARED_WORKSPACE_ID}/postureSlots`;
+    const postureQ = query(
+      collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'postureSlots'),
+      where('workspaceId', '==', SHARED_WORKSPACE_ID)
+    );
+    unsubPosture = onSnapshot(
+      postureQ,
+      (snapshot) => {
+        if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+        if (postureDebounceTimer !== null || loadPendingOps().dirtySections.POSTURE_COMPARISON) {
           return;
         }
-        if (payload.kind === 'state') {
-          void pullAppStateFromServer();
-        } else if (payload.kind === 'posture') {
-          void pullPostureFromServer();
-        } else if (payload.kind === 'shaving') {
-          void syncShavingWithServer();
+        applyPostureSlotDocsToLocalStorage(snapshot.docs.map((d) => d.data()));
+      },
+      (error) => {
+        if (isPermissionOrRuleError(error)) {
+          try {
+            handleFirestoreError(error, OperationType.LIST, posturePath);
+          } catch {
+            // logged
+          }
         }
-      } catch {
-        // ignore malformed event
       }
-    });
-    sseSource = es;
-  } catch {
-    // SSE unsupported or blocked -> polling fallback handles it
+    );
+  }
+
+  if (!unsubShaving) {
+    const shavingPath = `workspaces/${SHARED_WORKSPACE_ID}/shavingSessions`;
+    const shavingQ = query(
+      collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'shavingSessions'),
+      where('workspaceId', '==', SHARED_WORKSPACE_ID)
+    );
+    unsubShaving = onSnapshot(
+      shavingQ,
+      (snapshot) => {
+        if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+        void applyRemoteShavingDocs(snapshot.docs.map((d) => d.data()));
+      },
+      (error) => {
+        if (isPermissionOrRuleError(error)) {
+          try {
+            handleFirestoreError(error, OperationType.LIST, shavingPath);
+          } catch {
+            // logged
+          }
+        }
+      }
+    );
   }
 }
 
@@ -1355,7 +2392,6 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
         isOnline: true,
         status: hasAnyPendingSyncOps() ? 'syncing' : 'synced'
       });
-      attachSseListener();
       void reconcileAll(true);
     });
 
@@ -1366,23 +2402,23 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
       });
     });
 
-    const flushOnExit = () => {
+    const flushPending = () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (appStateDebounceTimer !== null) {
         window.clearTimeout(appStateDebounceTimer);
         appStateDebounceTimer = null;
-        void pushAppStateToServer(true);
+        void pushAppStateToFirestore();
       } else if (hasPendingAppStateOps()) {
-        void pushAppStateToServer(true);
+        void pushAppStateToFirestore();
       }
       if (postureDebounceTimer !== null) {
         window.clearTimeout(postureDebounceTimer);
         postureDebounceTimer = null;
-        void pushPostureToServer(true);
+        void pushPostureToFirestore();
       }
     };
 
-    window.addEventListener('pagehide', flushOnExit);
+    window.addEventListener('pagehide', flushPending);
     window.addEventListener('focus', () => {
       if (typeof navigator === 'undefined' || navigator.onLine) {
         void reconcileAll(true);
@@ -1390,7 +2426,7 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
-        flushOnExit();
+        flushPending();
       } else if (document.visibilityState === 'visible') {
         if (typeof navigator === 'undefined' || navigator.onLine) {
           void reconcileAll(true);
@@ -1406,11 +2442,11 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
         ) {
           void reconcileAll(false);
         }
-      }, 5000);
+      }, 15000);
     }
   }
 
-  attachSseListener();
+  attachFirestoreListeners();
   if (typeof navigator === 'undefined' || navigator.onLine) {
     void reconcileAll(true);
   }

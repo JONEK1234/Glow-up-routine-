@@ -44,20 +44,17 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
-    // -------------------------------------------------------------------------
-    // Entity Validation Blueprints
-    // -------------------------------------------------------------------------
-    function isValidUserProfile(data, userId) {
-      return data.keys().hasAll(['ownerId', 'email', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
-        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
-        && isShortId(data.lastSyncDeviceId)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function isAllowedWorkspace(workspaceId) {
+      return isValidId(workspaceId) && workspaceId == 'glowup_vault_9f4k2m8p5q7w3x6z1c9v4b7n2m5r8t3y';
     }
 
+    function hasWorkspace(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    // -------------------------------------------------------------------------
+    // Shared Nested Validators
+    // -------------------------------------------------------------------------
     function isValidWaterLog(wl) {
       return wl is map
         && wl.keys().hasAll(['currentLiters', 'targetLiters', 'history'])
@@ -72,7 +69,7 @@ service cloud.firestore {
       return rp is map
         && rp.keys().hasAll(['activities', 'earlyUnlocks', 'autoTimerEnabled'])
         && rp.keys().hasOnly(['activities', 'earlyUnlocks', 'autoTimerEnabled', 'activeTimer'])
-        && rp.activities is list && rp.activities.size() <= 80
+        && rp.activities is list && rp.activities.size() <= 100
         && (rp.activities.size() == 0 || rp.activities[0] is map)
         && rp.earlyUnlocks is map && rp.earlyUnlocks.size() <= 180
         && rp.autoTimerEnabled is bool
@@ -87,7 +84,23 @@ service cloud.firestore {
           && rp.activeTimer.durationSec is number && rp.activeTimer.durationSec >= 1 && rp.activeTimer.durationSec <= 86400
           && rp.activeTimer.remainingSec is number && rp.activeTimer.remainingSec >= 0 && rp.activeTimer.remainingSec <= 86400
           && rp.activeTimer.isRunning is bool
+          && (!('startedAtMs' in rp.activeTimer) || rp.activeTimer.startedAtMs == null || rp.activeTimer.startedAtMs is number)
+          && (!('endAtMs' in rp.activeTimer) || rp.activeTimer.endAtMs == null || rp.activeTimer.endAtMs is number)
         ));
+    }
+
+    // -------------------------------------------------------------------------
+    // User Entity Validation Blueprints (/users/{userId})
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && isShortId(data.lastSyncDeviceId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidUserAppState(data, userId) {
@@ -111,7 +124,7 @@ service cloud.firestore {
         && isShortId(data.deviceId)
         && data.updatedAtMs is number && data.updatedAtMs >= 0
         && isValidWaterLog(data.waterLog)
-        && data.checklistItems is list && data.checklistItems.size() <= 100
+        && data.checklistItems is list && data.checklistItems.size() <= 120
         && (data.checklistItems.size() == 0 || data.checklistItems[0] is map)
         && data.habitHistory is map && data.habitHistory.size() <= 3660
         && data.medsHistory is map && data.medsHistory.size() <= 3660
@@ -180,6 +193,116 @@ service cloud.firestore {
       return data.keys().hasAll(['ownerId', 'photoId', 'sessionId', 'dataUrl', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'photoId', 'sessionId', 'dataUrl', 'createdAt', 'updatedAt'])
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && isValidId(data.photoId) && data.photoId == photoId
+        && isValidId(data.sessionId)
+        && data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 850000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Accountless Capability Workspace Validation Blueprints (/workspaces/{workspaceId})
+    // -------------------------------------------------------------------------
+    function isValidWorkspaceRoot(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'schemaVersion', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'schemaVersion', 'lastSyncDeviceId', 'createdAt', 'updatedAt'])
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.schemaVersion is number && data.schemaVersion == 1
+        && isShortId(data.lastSyncDeviceId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceAppState(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'schemaVersion', 'deviceId', 'updatedAtMs',
+          'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
+          'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
+          'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'schemaVersion', 'deviceId', 'updatedAtMs',
+          'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
+          'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
+          'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+          'routinePlanner',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.schemaVersion is number && data.schemaVersion == 1
+        && isShortId(data.deviceId)
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && isValidWaterLog(data.waterLog)
+        && data.checklistItems is list && data.checklistItems.size() <= 120
+        && (data.checklistItems.size() == 0 || data.checklistItems[0] is map)
+        && data.habitHistory is map && data.habitHistory.size() <= 3660
+        && data.medsHistory is map && data.medsHistory.size() <= 3660
+        && isIsoDate(data.checklistRoutineStart)
+        && isIsoDate(data.ryabStartDate)
+        && data.ordineStartDate is string && data.ordineStartDate.size() <= 10
+        && (data.ordineStartDate == '' || isIsoDate(data.ordineStartDate))
+        && data.streak is number && data.streak >= 0 && data.streak <= 36500
+        && data.userNotes is list && data.userNotes.size() <= 500
+        && (data.userNotes.size() == 0 || data.userNotes[0] is map)
+        && data.mediaLinks is list && data.mediaLinks.size() <= 200
+        && (data.mediaLinks.size() == 0 || data.mediaLinks[0] is map)
+        && data.storeProducts is list && data.storeProducts.size() <= 100
+        && (data.storeProducts.size() == 0 || data.storeProducts[0] is map)
+        && data.progressPhotos is list && data.progressPhotos.size() <= 100
+        && (data.progressPhotos.size() == 0 || data.progressPhotos[0] is map)
+        && (!('routinePlanner' in data) || isValidRoutinePlanner(data.routinePlanner))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspacePostureSlot(data, workspaceId, slotId) {
+      return data.keys().hasAll(['workspaceId', 'slotId', 'value', 'notes', 'updatedAtStr', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'slotId', 'value', 'notes', 'updatedAtStr', 'createdAt', 'updatedAt'])
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.slotId is string && data.slotId.size() <= 64 && data.slotId == slotId
+        && data.slotId in ['meta', 'normalPhotoUrl', 'normalPhotoUrl2', 'goodPhotoUrl', 'goodPhotoUrl2']
+        && data.value is string && data.value.size() <= 850000
+        && data.notes is string && data.notes.size() <= 5000
+        && data.updatedAtStr is string && data.updatedAtStr.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceShavingSession(data, workspaceId, sessionId) {
+      return data.keys().hasAll([
+          'workspaceId', 'id', 'createdAtIso', 'updatedAtIso',
+          'dayLabel', 'dateStr', 'timeStr', 'title', 'notes',
+          'photos', 'extraShots', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'id', 'createdAtIso', 'updatedAtIso',
+          'dayLabel', 'dateStr', 'timeStr', 'title', 'notes',
+          'photos', 'extraShots', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.id) && data.id == sessionId
+        && data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 64
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 1 && data.updatedAtIso.size() <= 64
+        && data.dayLabel is string && data.dayLabel.size() <= 32
+        && data.dateStr is string && data.dateStr.size() <= 32
+        && data.timeStr is string && data.timeStr.size() <= 32
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.notes is string && data.notes.size() <= 10000
+        && data.photos is map
+        && data.photos.keys().hasAll(['left', 'front', 'right'])
+        && data.photos.keys().hasOnly(['left', 'front', 'right'])
+        && data.photos.left is map && data.photos.front is map && data.photos.right is map
+        && data.extraShots is list && data.extraShots.size() <= 30
+        && (data.extraShots.size() == 0 || data.extraShots[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceShavingPhoto(data, workspaceId, photoId) {
+      return data.keys().hasAll(['workspaceId', 'photoId', 'sessionId', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'photoId', 'sessionId', 'dataUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
         && isValidId(data.photoId) && data.photoId == photoId
         && isValidId(data.sessionId)
         && data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 850000
@@ -300,6 +423,120 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['sessionId', 'dataUrl', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(photoId) && isOwner(userId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Accountless Personal Sync Workspace (Zero PII, Capability-Key Locked)
+    // -------------------------------------------------------------------------
+    match /workspaces/{workspaceId} {
+      allow get: if isAllowedWorkspace(workspaceId);
+      allow list: if false;
+      allow create: if isAllowedWorkspace(workspaceId)
+        && isValidWorkspaceRoot(incoming(), workspaceId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAllowedWorkspace(workspaceId)
+        && isValidWorkspaceRoot(incoming(), workspaceId)
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastSyncDeviceId', 'updatedAt']);
+      allow delete: if false;
+
+      match /appState/{stateId} {
+        allow get: if isAllowedWorkspace(workspaceId) && isValidId(stateId) && stateId == 'main';
+        allow list: if false;
+        allow create: if isAllowedWorkspace(workspaceId)
+          && isValidId(stateId)
+          && stateId == 'main'
+          && isValidWorkspaceAppState(incoming(), workspaceId)
+          && hasWorkspace(workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isAllowedWorkspace(workspaceId)
+          && isValidId(stateId)
+          && stateId == 'main'
+          && isValidWorkspaceAppState(incoming(), workspaceId)
+          && hasWorkspace(workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceId', 'updatedAtMs',
+            'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
+            'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
+            'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
+            'routinePlanner',
+            'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /postureSlots/{slotId} {
+        allow get: if isAllowedWorkspace(workspaceId) && isValidId(slotId);
+        allow list: if isAllowedWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isAllowedWorkspace(workspaceId)
+          && isValidId(slotId)
+          && isValidWorkspacePostureSlot(incoming(), workspaceId, slotId)
+          && hasWorkspace(workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isAllowedWorkspace(workspaceId)
+          && isValidId(slotId)
+          && isValidWorkspacePostureSlot(incoming(), workspaceId, slotId)
+          && hasWorkspace(workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().slotId == existing().slotId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['value', 'notes', 'updatedAtStr', 'updatedAt']);
+        allow delete: if isAllowedWorkspace(workspaceId) && isValidId(slotId);
+      }
+
+      match /shavingSessions/{sessionId} {
+        allow get: if isAllowedWorkspace(workspaceId) && isValidId(sessionId);
+        allow list: if isAllowedWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isAllowedWorkspace(workspaceId)
+          && isValidId(sessionId)
+          && isValidWorkspaceShavingSession(incoming(), workspaceId, sessionId)
+          && hasWorkspace(workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isAllowedWorkspace(workspaceId)
+          && isValidId(sessionId)
+          && isValidWorkspaceShavingSession(incoming(), workspaceId, sessionId)
+          && hasWorkspace(workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'updatedAtIso', 'dayLabel', 'dateStr', 'timeStr', 'title', 'notes',
+            'photos', 'extraShots', 'updatedAt'
+          ]);
+        allow delete: if isAllowedWorkspace(workspaceId) && isValidId(sessionId);
+      }
+
+      match /shavingPhotos/{photoId} {
+        allow get: if isAllowedWorkspace(workspaceId) && isValidId(photoId);
+        allow list: if isAllowedWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+        allow create: if isAllowedWorkspace(workspaceId)
+          && isValidId(photoId)
+          && isValidWorkspaceShavingPhoto(incoming(), workspaceId, photoId)
+          && hasWorkspace(workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isAllowedWorkspace(workspaceId)
+          && isValidId(photoId)
+          && isValidWorkspaceShavingPhoto(incoming(), workspaceId, photoId)
+          && hasWorkspace(workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().photoId == existing().photoId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sessionId', 'dataUrl', 'updatedAt']);
+        allow delete: if isAllowedWorkspace(workspaceId) && isValidId(photoId);
       }
     }
   }

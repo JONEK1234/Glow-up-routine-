@@ -298,6 +298,292 @@
         }
       },
       "required": ["ownerId", "photoId", "sessionId", "dataUrl", "createdAt", "updatedAt"]
+    },
+    "WorkspaceRoot": {
+      "title": "WorkspaceRoot",
+      "description": "Accountless personal sync workspace anchor (no PII) identified by capability key.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "number"
+        },
+        "lastSyncDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "schemaVersion", "lastSyncDeviceId", "createdAt", "updatedAt"]
+    },
+    "WorkspaceAppState": {
+      "title": "WorkspaceAppState",
+      "description": "Synchronized core Glow-Up state inside the accountless capability workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "number"
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAtMs": {
+          "type": "number"
+        },
+        "waterLog": {
+          "type": "object"
+        },
+        "checklistItems": {
+          "type": "array"
+        },
+        "habitHistory": {
+          "type": "object"
+        },
+        "medsHistory": {
+          "type": "object"
+        },
+        "checklistRoutineStart": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ryabStartDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ordineStartDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "streak": {
+          "type": "number"
+        },
+        "userNotes": {
+          "type": "array"
+        },
+        "mediaLinks": {
+          "type": "array"
+        },
+        "storeProducts": {
+          "type": "array"
+        },
+        "progressPhotos": {
+          "type": "array"
+        },
+        "routinePlanner": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "schemaVersion",
+        "deviceId",
+        "updatedAtMs",
+        "waterLog",
+        "checklistItems",
+        "habitHistory",
+        "medsHistory",
+        "checklistRoutineStart",
+        "ryabStartDate",
+        "ordineStartDate",
+        "streak",
+        "userNotes",
+        "mediaLinks",
+        "storeProducts",
+        "progressPhotos",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspacePostureSlot": {
+      "title": "WorkspacePostureSlot",
+      "description": "Posture comparison photo slot or metadata inside the accountless workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotId": {
+          "type": "string",
+          "enum": ["meta", "normalPhotoUrl", "normalPhotoUrl2", "goodPhotoUrl", "goodPhotoUrl2"]
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 850000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "updatedAtStr": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "slotId", "value", "notes", "updatedAtStr", "createdAt", "updatedAt"]
+    },
+    "WorkspaceShavingSessionDoc": {
+      "title": "WorkspaceShavingSessionDoc",
+      "description": "Shaving session metadata inside the accountless workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "dayLabel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dateStr": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "timeStr": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "photos": {
+          "type": "object"
+        },
+        "extraShots": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "id",
+        "createdAtIso",
+        "updatedAtIso",
+        "dayLabel",
+        "dateStr",
+        "timeStr",
+        "title",
+        "notes",
+        "photos",
+        "extraShots",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceShavingPhotoDoc": {
+      "title": "WorkspaceShavingPhotoDoc",
+      "description": "Individual compressed shaving photo inside the accountless workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "photoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 850000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "photoId", "sessionId", "dataUrl", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -320,6 +606,26 @@
     "/users/{userId}/shavingPhotos/{photoId}": {
       "schema": { "$ref": "#/entities/ShavingPhotoDoc" },
       "description": "Individual shaving photos referenced by shavingSessions."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceRoot" },
+      "description": "Personal accountless sync workspace anchor (no PII)."
+    },
+    "/workspaces/{workspaceId}/appState/{stateId}": {
+      "schema": { "$ref": "#/entities/WorkspaceAppState" },
+      "description": "Main synchronized application state document inside personal workspace (stateId == 'main')."
+    },
+    "/workspaces/{workspaceId}/postureSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/WorkspacePostureSlot" },
+      "description": "Posture comparison photo slots and notes inside personal workspace."
+    },
+    "/workspaces/{workspaceId}/shavingSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkspaceShavingSessionDoc" },
+      "description": "Shaving tracker sessions inside personal workspace."
+    },
+    "/workspaces/{workspaceId}/shavingPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/WorkspaceShavingPhotoDoc" },
+      "description": "Individual shaving photos referenced by shavingSessions inside personal workspace."
     }
   }
 }

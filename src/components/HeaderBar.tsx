@@ -10,7 +10,11 @@ import {
   X,
   AlertTriangle,
   Check,
-  Edit3
+  Edit3,
+  UploadCloud,
+  CheckCircle2,
+  WifiOff,
+  Loader2
 } from 'lucide-react';
 import { storageHelper } from '../utils/storage';
 import {
@@ -19,10 +23,31 @@ import {
   notifyAppDataUpdated,
   parseLocalDateFromIso
 } from '../utils/fullAppBackup';
+import {
+  getSyncStatusSnapshot,
+  subscribeSyncStatus,
+  SyncStatusSnapshot,
+  uploadAllNow
+} from '../utils/cloudSync';
 
 interface HeaderBarProps {
   streak: number;
   dataRefreshKey?: number;
+}
+
+function formatSyncDateTime(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const datePart = d.toLocaleDateString('it-IT', {
+    day: '2-digit',
+    month: '2-digit'
+  });
+  const timePart = d.toLocaleTimeString('it-IT', {
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+  return `${datePart} ${timePart}`;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
@@ -34,6 +59,22 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
   const [manualDayInput, setManualDayInput] = useState<string>('');
   const [manualDateInput, setManualDateInput] = useState<string>('');
   const [manualSavedNotice, setManualSavedNotice] = useState<string | null>(null);
+
+  const [syncSnapshot, setSyncSnapshot] = useState<SyncStatusSnapshot>(() =>
+    getSyncStatusSnapshot()
+  );
+  const [isManualUploading, setIsManualUploading] = useState<boolean>(false);
+  const [uploadFeedback, setUploadFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeSyncStatus((snap) => {
+      setSyncSnapshot(snap);
+    });
+    return unsub;
+  }, []);
 
   // Sync start date on same-tab restores, cross-tab storage changes, and prop refresh keys
   useEffect(() => {
@@ -150,9 +191,68 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
     notifyAppDataUpdated();
   };
 
+  const handleManualUploadClick = async () => {
+    if (isManualUploading) return;
+    setIsManualUploading(true);
+    setUploadFeedback(null);
+    try {
+      const res = await uploadAllNow();
+      setUploadFeedback({
+        ok: res.ok,
+        text: res.ok ? 'Dati caricati e aggiornati!' : res.message
+      });
+      setTimeout(() => {
+        setUploadFeedback((curr) => (curr?.text === (res.ok ? 'Dati caricati e aggiornati!' : res.message) ? null : curr));
+      }, 4000);
+    } finally {
+      setIsManualUploading(false);
+    }
+  };
+
+  const syncedTimeLabel = formatSyncDateTime(syncSnapshot.lastSyncedAtIso);
+
+  const renderSyncLabel = () => {
+    if (isManualUploading || syncSnapshot.status === 'syncing') {
+      return (
+        <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#00FFD1]">
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+          <span>Caricamento dati...</span>
+        </span>
+      );
+    }
+    if (!syncSnapshot.isOnline || syncSnapshot.status === 'offline_queued' || syncSnapshot.status === 'offline_ready') {
+      return (
+        <span className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+          <WifiOff className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {syncSnapshot.pendingChangesCount > 0
+              ? `Offline • ${syncSnapshot.pendingChangesCount} da caricare`
+              : 'Offline • salvato sul telefono'}
+          </span>
+        </span>
+      );
+    }
+    if (syncSnapshot.status === 'error') {
+      return (
+        <span className="flex items-center gap-1.5 text-[11px] font-bold text-rose-300">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span>Errore caricamento</span>
+        </span>
+      );
+    }
+    return (
+      <span className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+        <span>
+          {syncedTimeLabel ? `Aggiornato ${syncedTimeLabel}` : 'Dati caricati e aggiornati'}
+        </span>
+      </span>
+    );
+  };
+
   return (
     <>
-      <header className="sticky top-0 z-30 glass border-b border-white/10 px-4 py-3 max-w-md mx-auto">
+      <header className="sticky top-0 z-30 glass border-b border-white/10 px-4 py-2.5 max-w-md mx-auto space-y-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
             <div className="w-8 h-8 rounded-full bg-[#00FFD1]/10 flex items-center justify-center border border-[#00FFD1]/30 shadow-neon">
@@ -191,6 +291,42 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
             </button>
           </div>
         </div>
+
+        {/* SYNC STATUS + CARICA BUTTON BAR */}
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+          <div className="min-w-0 truncate">{renderSyncLabel()}</div>
+
+          <button
+            type="button"
+            onClick={handleManualUploadClick}
+            disabled={isManualUploading}
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#00FFD1]/15 hover:bg-[#00FFD1]/25 border border-[#00FFD1]/50 text-[#00FFD1] text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 disabled:opacity-60 cursor-pointer"
+          >
+            {isManualUploading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <UploadCloud className="w-3.5 h-3.5" />
+            )}
+            <span>{isManualUploading ? 'Carico...' : 'Carica'}</span>
+          </button>
+        </div>
+
+        {uploadFeedback && (
+          <div
+            className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1.5 ${
+              uploadFeedback.ok
+                ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
+                : 'bg-amber-950/70 border-amber-500/40 text-amber-200'
+            }`}
+          >
+            {uploadFeedback.ok ? (
+              <Check className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="truncate">{uploadFeedback.text}</span>
+          </div>
+        )}
       </header>
 
       {/* MODAL 1: 1D CLICK ACTIVATION / PROGRESS ANIMATION */}
@@ -274,7 +410,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
         </div>
       )}
 
-      {/* MODAL 2: START DATE INFO MODAL (Replaces Console) */}
+      {/* MODAL 2: START DATE INFO MODAL */}
       {showInfoModal && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in zoom-in-95 fade-in duration-200">
           <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto glass-card p-5 rounded-3xl border border-[#00FFD1]/40 shadow-2xl relative space-y-4">
@@ -444,6 +580,3 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
     </>
   );
 };
-
-
-
