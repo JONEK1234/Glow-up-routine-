@@ -10,8 +10,7 @@ import {
   X,
   AlertTriangle,
   Check,
-  Edit3,
-  Smartphone
+  Edit3
 } from 'lucide-react';
 import { storageHelper } from '../utils/storage';
 import {
@@ -20,12 +19,6 @@ import {
   notifyAppDataUpdated,
   parseLocalDateFromIso
 } from '../utils/fullAppBackup';
-import {
-  getSyncStatusSnapshot,
-  signInWithGoogleForSync,
-  subscribeSyncStatus,
-  SyncStatusSnapshot
-} from '../utils/cloudSync';
 
 interface HeaderBarProps {
   streak: number;
@@ -41,24 +34,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
   const [manualDayInput, setManualDayInput] = useState<string>('');
   const [manualDateInput, setManualDateInput] = useState<string>('');
   const [manualSavedNotice, setManualSavedNotice] = useState<string | null>(null);
-  const [syncState, setSyncState] = useState<SyncStatusSnapshot>(() => getSyncStatusSnapshot());
-  const [isSyncBusy, setIsSyncBusy] = useState<boolean>(false);
-  const [syncActionError, setSyncActionError] = useState<string | null>(null);
-  const [hideConnectBanner, setHideConnectBanner] = useState<boolean>(false);
-
-  useEffect(() => {
-    return subscribeSyncStatus(setSyncState);
-  }, []);
-
-  const handleGoogleSyncSignIn = async () => {
-    setIsSyncBusy(true);
-    setSyncActionError(null);
-    const res = await signInWithGoogleForSync();
-    setIsSyncBusy(false);
-    if (!res.ok && res.error) {
-      setSyncActionError(res.error);
-    }
-  };
 
   // Sync start date on same-tab restores, cross-tab storage changes, and prop refresh keys
   useEffect(() => {
@@ -216,43 +191,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
             </button>
           </div>
         </div>
-
-        {/* One-time Google sign-in card shown ONLY if this phone is not yet linked to your account */}
-        {syncState.isAuthReady && !syncState.userUid && !hideConnectBanner && (
-          <div className="mt-2.5 p-2.5 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Smartphone className="w-4 h-4 text-cyan-300 shrink-0" />
-                <span className="text-[11px] text-cyan-100 font-medium leading-snug">
-                  Accedi una volta con Google per ritrovare tutto in automatico sugli altri telefoni
-                </span>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleGoogleSyncSignIn}
-                  disabled={isSyncBusy}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#00FFD1] text-black font-extrabold text-[11px] cursor-pointer active:scale-95 whitespace-nowrap"
-                >
-                  {isSyncBusy ? 'Attendi...' : 'Accedi'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHideConnectBanner(true)}
-                  aria-label="Chiudi avviso"
-                  className="p-1 text-gray-400 hover:text-white cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-            {syncActionError && (
-              <p className="text-[11px] text-rose-200 bg-rose-500/15 border border-rose-500/30 rounded-xl px-2.5 py-1.5 leading-snug">
-                {syncActionError}
-              </p>
-            )}
-          </div>
-        )}
       </header>
 
       {/* MODAL 1: 1D CLICK ACTIVATION / PROGRESS ANIMATION */}

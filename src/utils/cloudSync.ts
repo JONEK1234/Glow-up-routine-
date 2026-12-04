@@ -1,40 +1,8 @@
 import {
-  User,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut as firebaseSignOut
-} from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocFromServer,
-  getDocs,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  Unsubscribe
-} from 'firebase/firestore';
-import {
-  auth,
-  authPersistenceReady,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  OperationType
-} from '../firebase';
-import {
   ChecklistItem,
   HabitHistoryMap,
   PostureComparisonData,
   RoutinePlannerState,
-  ShavingAngle,
-  ShavingAnglePhotos,
-  ShavingPhotoSlot,
   ShavingSession,
   UserNote,
   WaterLog
@@ -85,10 +53,11 @@ interface PendingSyncOps {
 
 const SYNC_META_KEYS = {
   DEVICE_ID: 'glowup_sync_device_id_v1',
-  LAST_LOCAL_EDIT_MS: 'glowup_sync_last_local_edit_ms_v1',
   LAST_REMOTE_APPLIED_MS: 'glowup_sync_last_remote_applied_ms_v1',
+  LAST_REMOTE_VERSION: 'glowup_sync_last_remote_version_v1',
   LAST_REMOTE_DEVICE_ID: 'glowup_sync_last_remote_device_id_v1',
-  APP_STATE_KNOWN_EXISTS: 'glowup_sync_appstate_exists_v1',
+  LAST_POSTURE_VERSION: 'glowup_sync_last_posture_version_v1',
+  LAST_SHAVING_VERSION: 'glowup_sync_last_shaving_version_v1',
   PENDING_OPS: 'glowup_sync_pending_ops_v1'
 };
 
@@ -126,32 +95,19 @@ const APP_STATE_SECTION_ALIASES = [
   'ROUTINE_PLANNER'
 ] as const;
 
-const POSTURE_SLOT_KEYS = [
-  'normalPhotoUrl',
-  'normalPhotoUrl2',
-  'goodPhotoUrl',
-  'goodPhotoUrl2'
-] as const;
-
 let isInitialized = false;
 let applyingRemoteDepth = 0;
-let currentUser: User | null = null;
-let appStateDocKnownExists =
-  typeof window !== 'undefined' &&
-  window.localStorage?.getItem(SYNC_META_KEYS.APP_STATE_KNOWN_EXISTS) === 'true';
 let appStateDebounceTimer: number | null = null;
 let postureDebounceTimer: number | null = null;
 let isPushingAppState = false;
 let rerunAppStatePushAfter = false;
 let isReconciling = false;
-let lastReconcileCheckMs = 0;
+let lastPullAtMs = 0;
 let shavingBridge: ShavingLocalBridge | null = null;
-let activeUnsubs: Unsubscribe[] = [];
+let sseSource: EventSource | null = null;
+let pollIntervalId: number | null = null;
 
 const lastKnownHashes: Record<string, string> = {};
-const uploadedPhotoIds = new Set<string>();
-const knownPostureExistingSlots = new Set<string>();
-const knownShavingSessionIds = new Set<string>();
 
 function createEmptyPendingOps(): PendingSyncOps {
   return {
@@ -215,7 +171,7 @@ function savePendingOps(ops: PendingSyncOps): void {
   try {
     window.localStorage.setItem(SYNC_META_KEYS.PENDING_OPS, JSON.stringify(ops));
   } catch {
-    // ignore storage quota edge cases
+    // ignore storage quota errors
   }
 }
 
@@ -259,9 +215,7 @@ function countPendingOps(ops: PendingSyncOps = loadPendingOps()): number {
       count += 1;
     }
   }
-  if (count === 0 && hasPendingAppStateOps(ops)) {
-    count = 1;
-  }
+  if (count === 0 && hasPendingAppStateOps(ops)) count = 1;
   return count;
 }
 
@@ -275,8 +229,8 @@ function hasAnyPendingSyncOps(ops: PendingSyncOps = loadPendingOps()): boolean {
 }
 
 let currentSyncState: SyncStatusSnapshot = {
-  status: 'local_only',
-  isAuthReady: false,
+  status: 'synced',
+  isAuthReady: true,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   hasPendingWrites: false,
   pendingChangesCount: 0,
@@ -302,7 +256,7 @@ function emitSyncStatus(patch: Partial<SyncStatusSnapshot>) {
     try {
       cb(currentSyncState);
     } catch {
-      // ignore listener errors
+      // ignore
     }
   });
 }
@@ -318,41 +272,6 @@ function getOrCreateDeviceId(): string {
   } catch {
     return 'dev_default';
   }
-}
-
-function setLastLocalEditMs(ms: number) {
-  try {
-    window.localStorage.setItem(SYNC_META_KEYS.LAST_LOCAL_EDIT_MS, String(ms));
-  } catch {
-    // ignore
-  }
-}
-
-function setAppStateDocKnownExists(exists: boolean) {
-  appStateDocKnownExists = exists;
-  if (typeof window === 'undefined') return;
-  try {
-    if (exists) {
-      window.localStorage.setItem(SYNC_META_KEYS.APP_STATE_KNOWN_EXISTS, 'true');
-    } else {
-      window.localStorage.removeItem(SYNC_META_KEYS.APP_STATE_KNOWN_EXISTS);
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function isNetworkOrOfflineError(error: unknown): boolean {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
-  const code = (error as { code?: string } | null)?.code || '';
-  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  return (
-    code === 'unavailable' ||
-    code === 'failed-precondition' ||
-    msg.includes('offline') ||
-    msg.includes('network') ||
-    msg.includes('failed to get document because the client is offline')
-  );
 }
 
 export function isApplyingRemoteUpdate(): boolean {
@@ -377,27 +296,6 @@ export async function runAsRemoteUpdateAsync(fn: () => Promise<void>): Promise<v
   }
 }
 
-function stripUndefinedDeep<T>(value: T): T {
-  if (value === null || value === undefined) {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value
-      .filter((item) => item !== undefined)
-      .map((item) => stripUndefinedDeep(item)) as unknown as T;
-  }
-  if (typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v !== undefined) {
-        out[k] = stripUndefinedDeep(v);
-      }
-    }
-    return out as T;
-  }
-  return value;
-}
-
 function safeJsonParse<T>(raw: string | null, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -417,58 +315,69 @@ function sanitizeId(raw: string, prefix = 'id'): string {
   return cleaned || `${prefix}_${Date.now()}`;
 }
 
-async function compressDataUrlForFirestore(
-  dataUrl: string,
-  maxChars = 740000
-): Promise<string> {
-  if (!dataUrl || !dataUrl.startsWith('data:image/') || dataUrl.length <= maxChars) {
-    return dataUrl;
+function stripUndefinedDeep<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (Array.isArray(value)) {
+    return value.filter((x) => x !== undefined).map((x) => stripUndefinedDeep(x)) as unknown as T;
   }
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onerror = () => resolve(dataUrl.slice(0, maxChars));
-    img.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        const qualities = [0.78, 0.65, 0.52, 0.4];
-        const maxDims = [960, 800, 640];
-
-        for (const maxDim of maxDims) {
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) break;
-          ctx.drawImage(img, 0, 0, width, height);
-
-          for (const q of qualities) {
-            const candidate = canvas.toDataURL('image/jpeg', q);
-            if (candidate.length <= maxChars) {
-              resolve(candidate);
-              return;
-            }
-          }
-        }
-        resolve(canvas.toDataURL('image/jpeg', 0.35));
-      } catch {
-        resolve(dataUrl);
-      }
-    };
-    img.src = dataUrl;
-  });
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) out[k] = stripUndefinedDeep(v);
+    }
+    return out as T;
+  }
+  return value;
 }
 
-function buildAppStateFieldsFromLocalStorage(uid: string) {
+function snapshotLocalHashesFromStorage() {
+  if (typeof window === 'undefined') return;
+  for (const [k, storageKey] of Object.entries(APP_DATA_STORAGE_KEYS)) {
+    lastKnownHashes[k] = window.localStorage.getItem(storageKey) || '';
+  }
+}
+
+export function refreshLocalStorageHash(keyAlias: string, storageKey: string): void {
+  if (typeof window === 'undefined') return;
+  lastKnownHashes[keyAlias] = window.localStorage.getItem(storageKey) || '';
+}
+
+function normalizeChecklistPostureHabit(
+  items: ChecklistItem[],
+  habitHistory: HabitHistoryMap
+): ChecklistItem[] {
+  const syncedItems = [...items];
+  const todayIso = getTodayLocalIso();
+  const todayRecord = habitHistory?.[todayIso] || {};
+
+  if (!syncedItems.some((item) => item && item.id === 'h_posture_stretch')) {
+    const postureHabit: ChecklistItem = {
+      id: 'h_posture_stretch',
+      title: 'Postura + Stretching',
+      subtitle: 'Allineamento cervicale, chin tucks & mobilità',
+      category: 'posture',
+      completed: Boolean(todayRecord['h_posture_stretch'])
+    };
+    const lymphIdx = syncedItems.findIndex((item) => item && item.id === 'h_lymph');
+    if (lymphIdx !== -1) {
+      syncedItems.splice(lymphIdx + 1, 0, postureHabit);
+    } else {
+      const stepsIdx = syncedItems.findIndex((item) => item && item.id === 'h_steps');
+      if (stepsIdx !== -1) {
+        syncedItems.splice(stepsIdx, 0, postureHabit);
+      } else {
+        syncedItems.push(postureHabit);
+      }
+    }
+  }
+
+  return syncedItems.map((item) => ({
+    ...item,
+    completed: Boolean(todayRecord[item.id])
+  }));
+}
+
+function buildAppStateFieldsFromLocalStorage() {
   const waterRaw = safeJsonParse<WaterLog>(
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.WATER),
     { currentLiters: 0, targetLiters: 2.5, history: [] }
@@ -483,7 +392,7 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
         ? Math.min(20, Math.max(0.5, waterRaw.targetLiters))
         : 2.5,
     history: Array.isArray(waterRaw.history)
-      ? stripUndefinedDeep(waterRaw.history.slice(0, 50))
+      ? stripUndefinedDeep(waterRaw.history.filter((x) => x && typeof x === 'object').slice(0, 50))
       : []
   };
 
@@ -492,7 +401,7 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
     []
   );
   const checklistItems = Array.isArray(checklistRaw)
-    ? stripUndefinedDeep(checklistRaw.slice(0, 100))
+    ? stripUndefinedDeep(checklistRaw.filter((x) => x && typeof x === 'object').slice(0, 120))
     : [];
 
   const habitHistory = stripUndefinedDeep(
@@ -548,17 +457,13 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
       .filter((x) => Boolean(x && typeof x === 'object'))
       .slice(0, 100)
   );
-  const rawProgressPhotos = stripUndefinedDeep(
+  const progressPhotos = stripUndefinedDeep(
     safeJsonParse<any[]>(
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.PROGRESS_PHOTOS),
       []
     )
       .filter((x) => Boolean(x && typeof x === 'object'))
       .slice(0, 100)
-  );
-  // Keep appState/main comfortably below Firestore's 1MB document limit
-  const progressPhotos = rawProgressPhotos.filter(
-    (p) => !(typeof p?.url === 'string' && p.url.startsWith('data:') && p.url.length > 150000)
   );
 
   const rawRoutinePlanner = safeJsonParse<RoutinePlannerState | null>(
@@ -570,7 +475,8 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
       ? rawRoutinePlanner.activities
       : DEFAULT_FREE_TIME_ACTIVITIES
   ).filter((a): a is NonNullable<typeof a> => Boolean(a && typeof a === 'object'));
-  const cleanActivities = sourceActivities.slice(0, 80).map((a) =>
+
+  const cleanActivities = sourceActivities.slice(0, 100).map((a) =>
     stripUndefinedDeep({
       id: String(a.id || `act_${Date.now()}`).slice(0, 100),
       title: String(a.title || 'Attività').slice(0, 140),
@@ -590,6 +496,7 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
       completedDates: Array.isArray(a.completedDates) ? a.completedDates.slice(-60) : []
     })
   );
+
   const rawEarlyEntries =
     rawRoutinePlanner?.earlyUnlocks && typeof rawRoutinePlanner.earlyUnlocks === 'object'
       ? Object.entries(rawRoutinePlanner.earlyUnlocks)
@@ -597,7 +504,7 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
           .sort(([a], [b]) => a.localeCompare(b))
           .slice(-120)
       : [];
-  const cleanEarlyUnlocks = Object.fromEntries(rawEarlyEntries);
+
   const rawTimer = rawRoutinePlanner?.activeTimer;
   const cleanActiveTimer =
     rawTimer && typeof rawTimer === 'object' && rawTimer.id
@@ -619,18 +526,7 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
         }
       : null;
 
-  const routinePlanner = {
-    activities: cleanActivities,
-    earlyUnlocks: cleanEarlyUnlocks,
-    autoTimerEnabled:
-      typeof rawRoutinePlanner?.autoTimerEnabled === 'boolean'
-        ? rawRoutinePlanner.autoTimerEnabled
-        : true,
-    activeTimer: cleanActiveTimer
-  };
-
   return {
-    ownerId: uid,
     schemaVersion: 1,
     deviceId: getOrCreateDeviceId(),
     updatedAtMs: Date.now(),
@@ -646,279 +542,51 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
     mediaLinks,
     storeProducts,
     progressPhotos,
-    routinePlanner
+    routinePlanner: {
+      activities: cleanActivities,
+      earlyUnlocks: Object.fromEntries(rawEarlyEntries),
+      autoTimerEnabled:
+        typeof rawRoutinePlanner?.autoTimerEnabled === 'boolean'
+          ? rawRoutinePlanner.autoTimerEnabled
+          : true,
+      activeTimer: cleanActiveTimer
+    }
   };
 }
 
-function snapshotLocalHashesFromStorage() {
-  if (typeof window === 'undefined') return;
-  for (const [k, storageKey] of Object.entries(APP_DATA_STORAGE_KEYS)) {
-    lastKnownHashes[k] = window.localStorage.getItem(storageKey) || '';
-  }
-}
-
-export function refreshLocalStorageHash(keyAlias: string, storageKey: string): void {
-  if (typeof window === 'undefined') return;
-  lastKnownHashes[keyAlias] = window.localStorage.getItem(storageKey) || '';
-}
-
-function normalizeChecklistPostureHabit(
-  items: ChecklistItem[],
-  habitHistory: HabitHistoryMap
-): ChecklistItem[] {
-  const syncedItems = [...items];
-  const todayIso = getTodayLocalIso();
-  const todayRecord = habitHistory?.[todayIso] || {};
-
-  if (!syncedItems.some((item) => item && item.id === 'h_posture_stretch')) {
-    const postureHabit: ChecklistItem = {
-      id: 'h_posture_stretch',
-      title: 'Postura + Stretching',
-      subtitle: 'Allineamento cervicale, chin tucks & mobilità',
-      category: 'posture',
-      completed: Boolean(todayRecord['h_posture_stretch'])
-    };
-    const lymphIdx = syncedItems.findIndex((item) => item && item.id === 'h_lymph');
-    if (lymphIdx !== -1) {
-      syncedItems.splice(lymphIdx + 1, 0, postureHabit);
-    } else {
-      const stepsIdx = syncedItems.findIndex((item) => item && item.id === 'h_steps');
-      if (stepsIdx !== -1) {
-        syncedItems.splice(stepsIdx, 0, postureHabit);
-      } else {
-        syncedItems.push(postureHabit);
-      }
-    }
-  }
-
-  return syncedItems.map((item) => ({
-    ...item,
-    completed: Boolean(todayRecord[item.id])
-  }));
-}
-
-function mergeRemoteWithPendingLocal(
-  remoteData: Record<string, any>,
-  ops: PendingSyncOps
-): Record<string, any> {
-  const merged = { ...remoteData };
-  const todayIso = getTodayLocalIso();
-
-  // 1. Habit History: merge remote + local pending per-(date, habit) ops
-  const remoteHabitHistory: HabitHistoryMap =
-    remoteData.habitHistory && typeof remoteData.habitHistory === 'object'
-      ? JSON.parse(JSON.stringify(remoteData.habitHistory))
-      : {};
-  const localHabitHistory = safeJsonParse<HabitHistoryMap>(
+function hasMeaningfulLocalAppData(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (hasPendingAppStateOps()) return true;
+  const habits = safeJsonParse<HabitHistoryMap>(
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.HABIT_HISTORY),
     {}
   );
-  // Preserve any dates edited locally that are missing remotely when HABIT_HISTORY is dirty
-  if (ops.dirtySections.HABIT_HISTORY) {
-    for (const [dateIso, dayMap] of Object.entries(localHabitHistory)) {
-      if (!remoteHabitHistory[dateIso] && dayMap && typeof dayMap === 'object') {
-        remoteHabitHistory[dateIso] = { ...dayMap };
-      }
-    }
-  }
-  for (const dateIso of Object.keys(ops.habitDayResets)) {
-    delete remoteHabitHistory[dateIso];
-  }
-  for (const [dateIso, dayOps] of Object.entries(ops.habitOps)) {
-    const targetDay = { ...(remoteHabitHistory[dateIso] || {}) };
-    for (const [habitId, op] of Object.entries(dayOps)) {
-      targetDay[habitId] = Boolean(op.val);
-    }
-    remoteHabitHistory[dateIso] = targetDay;
-  }
-  merged.habitHistory = remoteHabitHistory;
-
-  // 2. Meds History: merge remote + local pending per-(date, medKey) ops
-  const remoteMedsHistory: Record<string, Record<string, boolean | string>> =
-    remoteData.medsHistory && typeof remoteData.medsHistory === 'object'
-      ? JSON.parse(JSON.stringify(remoteData.medsHistory))
-      : {};
-  const localMedsHistory = safeJsonParse<Record<string, Record<string, boolean | string>>>(
+  if (Object.keys(habits).length > 0) return true;
+  const meds = safeJsonParse<Record<string, any>>(
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDS_HISTORY),
     {}
   );
-  if (ops.dirtySections.MEDS_HISTORY) {
-    for (const [dateIso, dayMap] of Object.entries(localMedsHistory)) {
-      if (!remoteMedsHistory[dateIso] && dayMap && typeof dayMap === 'object') {
-        remoteMedsHistory[dateIso] = { ...dayMap };
-      }
-    }
-  }
-  for (const dateIso of Object.keys(ops.medDayResets)) {
-    delete remoteMedsHistory[dateIso];
-  }
-  for (const [dateIso, dayOps] of Object.entries(ops.medOps)) {
-    const targetDay = { ...(remoteMedsHistory[dateIso] || {}) };
-    for (const [medKey, op] of Object.entries(dayOps)) {
-      targetDay[medKey] = op.val;
-    }
-    remoteMedsHistory[dateIso] = targetDay;
-  }
-  merged.medsHistory = remoteMedsHistory;
-
-  // 3. Checklist Items: merge remote + local custom additions minus deleted IDs
-  const remoteChecklist = Array.isArray(remoteData.checklistItems)
-    ? (remoteData.checklistItems as ChecklistItem[])
-    : [];
-  const localChecklist = safeJsonParse<ChecklistItem[]>(
-    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.CHECKLIST),
-    []
-  );
-  const baseChecklist = remoteChecklist.length > 0 ? remoteChecklist : localChecklist;
-  const mergedChecklistMap = new Map<string, ChecklistItem>();
-  for (const item of baseChecklist) {
-    if (item && item.id && !ops.deletedChecklistIds[item.id]) {
-      mergedChecklistMap.set(item.id, item);
-    }
-  }
-  if (ops.dirtySections.CHECKLIST) {
-    for (const item of localChecklist) {
-      if (item && item.id && !ops.deletedChecklistIds[item.id] && !mergedChecklistMap.has(item.id)) {
-        mergedChecklistMap.set(item.id, item);
-      }
-    }
-  }
-  merged.checklistItems = normalizeChecklistPostureHabit(
-    Array.from(mergedChecklistMap.values()),
-    remoteHabitHistory
-  );
-
-  // 4. Routine Planner (earlyUnlocks per-date + activities + timer)
-  const remoteRp =
-    remoteData.routinePlanner && typeof remoteData.routinePlanner === 'object'
-      ? (remoteData.routinePlanner as RoutinePlannerState)
-      : null;
-  const localRp = safeJsonParse<RoutinePlannerState | null>(
-    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
-    null
-  );
-  const mergedEarlyUnlocks: Record<string, string> = {
-    ...(remoteRp?.earlyUnlocks && typeof remoteRp.earlyUnlocks === 'object'
-      ? remoteRp.earlyUnlocks
-      : {})
-  };
-  for (const [dateIso, op] of Object.entries(ops.earlyUnlockOps)) {
-    if (op.val === null) {
-      delete mergedEarlyUnlocks[dateIso];
-    } else {
-      mergedEarlyUnlocks[dateIso] = op.val;
-    }
-  }
-  // Also preserve today's local early unlock if dirtySections.ROUTINE_PLANNER was set offline
-  if (ops.dirtySections.ROUTINE_PLANNER && localRp?.earlyUnlocks?.[todayIso] && !ops.earlyUnlockOps[todayIso]) {
-    mergedEarlyUnlocks[todayIso] = localRp.earlyUnlocks[todayIso];
-  }
-
-  const remoteActs = Array.isArray(remoteRp?.activities) ? remoteRp.activities : [];
-  const localActs = Array.isArray(localRp?.activities) ? localRp.activities : [];
-  const mergedActsMap = new Map<string, any>();
-  for (const act of remoteActs) {
-    if (act && act.id && !ops.deletedActivityIds[act.id]) {
-      mergedActsMap.set(act.id, act);
-    }
-  }
-  if (ops.dirtySections.ROUTINE_PLANNER) {
-    for (const act of localActs) {
-      if (act && act.id && !ops.deletedActivityIds[act.id]) {
-        const remoteAct = mergedActsMap.get(act.id);
-        if (!remoteAct) {
-          mergedActsMap.set(act.id, act);
-        } else {
-          // Union completedDates across both phones + keep local edits
-          const combinedDates = Array.from(
-            new Set([...(remoteAct.completedDates || []), ...(act.completedDates || [])])
-          )
-            .sort()
-            .slice(-60);
-          mergedActsMap.set(act.id, { ...act, completedDates: combinedDates });
-        }
-      }
-    }
-  }
-  merged.routinePlanner = {
-    activities: Array.from(mergedActsMap.values()),
-    earlyUnlocks: mergedEarlyUnlocks,
-    autoTimerEnabled: ops.dirtySections.ROUTINE_PLANNER
-      ? localRp?.autoTimerEnabled ?? remoteRp?.autoTimerEnabled ?? true
-      : remoteRp?.autoTimerEnabled ?? true,
-    activeTimer: ops.dirtySections.ROUTINE_PLANNER
-      ? localRp?.activeTimer ?? null
-      : remoteRp?.activeTimer ?? null
-  };
-
-  // 5. User Notes: merge by id minus deletedNoteIds
-  const remoteNotes = Array.isArray(remoteData.userNotes) ? (remoteData.userNotes as UserNote[]) : [];
-  const localNotes = safeJsonParse<UserNote[]>(
+  if (Object.keys(meds).length > 0) return true;
+  const notes = safeJsonParse<unknown[]>(
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.USER_NOTES),
     []
   );
-  const noteMap = new Map<string, UserNote>();
-  if (ops.dirtySections.USER_NOTES) {
-    for (const n of localNotes) {
-      if (n && n.id && !ops.deletedNoteIds[n.id]) noteMap.set(n.id, n);
-    }
-  }
-  for (const n of remoteNotes) {
-    if (n && n.id && !ops.deletedNoteIds[n.id] && !noteMap.has(n.id)) {
-      noteMap.set(n.id, n);
-    }
-  }
-  merged.userNotes = Array.from(noteMap.values());
-
-  // 6. Scalar / list sections: keep local ONLY when explicitly dirtied locally
-  if (ops.dirtySections.WATER) {
-    const lw = safeJsonParse<WaterLog | null>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.WATER),
-      null
-    );
-    if (lw) merged.waterLog = lw;
-  }
-  if (ops.dirtySections.CHECKLIST_ROUTINE_START) {
-    const val = window.localStorage.getItem(APP_DATA_STORAGE_KEYS.CHECKLIST_ROUTINE_START);
-    if (val) merged.checklistRoutineStart = val;
-  }
-  if (ops.dirtySections.RYAB_START_DATE) {
-    const val = window.localStorage.getItem(APP_DATA_STORAGE_KEYS.RYAB_START_DATE);
-    if (val) merged.ryabStartDate = val;
-  }
-  if (ops.dirtySections.ORDINE_START_DATE) {
-    merged.ordineStartDate = window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ORDINE_START_DATE) || '';
-  }
-  if (ops.dirtySections.STREAK) {
-    const s = parseInt(window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STREAK) || '1', 10);
-    if (!Number.isNaN(s)) merged.streak = s;
-  }
-  if (ops.dirtySections.MEDIA_LINKS) {
-    const ml = safeJsonParse<unknown[] | null>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDIA_LINKS),
-      null
-    );
-    if (ml) merged.mediaLinks = ml;
-  }
-  if (ops.dirtySections.STORE_PRODUCTS) {
-    const sp = safeJsonParse<unknown[] | null>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STORE_PRODUCTS),
-      null
-    );
-    if (sp) merged.storeProducts = sp;
-  }
-  if (ops.dirtySections.PROGRESS_PHOTOS) {
-    const pp = safeJsonParse<unknown[] | null>(
-      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.PROGRESS_PHOTOS),
-      null
-    );
-    if (pp) merged.progressPhotos = pp;
-  }
-
-  return merged;
+  if (notes.length > 0) return true;
+  if (window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ORDINE_START_DATE)) return true;
+  const water = safeJsonParse<WaterLog | null>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.WATER),
+    null
+  );
+  if (water && (water.currentLiters > 0 || (water.history && water.history.length > 0))) return true;
+  const rp = safeJsonParse<RoutinePlannerState | null>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
+    null
+  );
+  if (rp && (Object.keys(rp.earlyUnlocks || {}).length > 0 || rp.activeTimer)) return true;
+  return false;
 }
 
-function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
+function applyRemoteAppStateToLocalStorage(data: Record<string, any>, version?: number) {
   runAsRemoteUpdate(() => {
     try {
       if (data.waterLog) {
@@ -1018,6 +686,9 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
           String(data.updatedAtMs)
         );
       }
+      if (typeof version === 'number') {
+        window.localStorage.setItem(SYNC_META_KEYS.LAST_REMOTE_VERSION, String(version));
+      }
       if (typeof data.deviceId === 'string') {
         window.localStorage.setItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID, data.deviceId);
       }
@@ -1052,10 +723,7 @@ function recordDiffIntoPendingOps(
         continue;
       }
       if (currDay && typeof currDay === 'object') {
-        const habitIds = new Set([
-          ...Object.keys(prevDay || {}),
-          ...Object.keys(currDay)
-        ]);
+        const habitIds = new Set([...Object.keys(prevDay || {}), ...Object.keys(currDay)]);
         for (const habitId of habitIds) {
           const prevVal = Boolean(prevDay?.[habitId]);
           const currVal = Boolean(currDay[habitId]);
@@ -1159,7 +827,6 @@ function clearPendingAppStateOpsBefore(cutoffMs: number) {
       delete ops.dirtySections[alias];
     }
   }
-
   for (const [dateIso, dayOps] of Object.entries(ops.habitOps)) {
     for (const [habitId, op] of Object.entries(dayOps)) {
       if (op.ts <= cutoffMs) delete dayOps[habitId];
@@ -1169,7 +836,6 @@ function clearPendingAppStateOpsBefore(cutoffMs: number) {
   for (const [dateIso, ts] of Object.entries(ops.habitDayResets)) {
     if (ts <= cutoffMs) delete ops.habitDayResets[dateIso];
   }
-
   for (const [dateIso, dayOps] of Object.entries(ops.medOps)) {
     for (const [medKey, op] of Object.entries(dayOps)) {
       if (op.ts <= cutoffMs) delete dayOps[medKey];
@@ -1179,7 +845,6 @@ function clearPendingAppStateOpsBefore(cutoffMs: number) {
   for (const [dateIso, ts] of Object.entries(ops.medDayResets)) {
     if (ts <= cutoffMs) delete ops.medDayResets[dateIso];
   }
-
   for (const [dateIso, op] of Object.entries(ops.earlyUnlockOps)) {
     if (op.ts <= cutoffMs) delete ops.earlyUnlockOps[dateIso];
   }
@@ -1196,110 +861,9 @@ function clearPendingAppStateOpsBefore(cutoffMs: number) {
   savePendingOps(ops);
 }
 
-async function ensureUserProfileDoc(user: User) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  const path = `users/${user.uid}`;
-  const ref = doc(db, 'users', user.uid);
-  const deviceId = getOrCreateDeviceId();
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        ownerId: user.uid,
-        email: (user.email || 'user@local.app').slice(0, 254),
-        displayName: (user.displayName || 'Glow-Up User').slice(0, 120),
-        lastSyncDeviceId: deviceId,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-    } else {
-      await updateDoc(ref, {
-        email: (user.email || 'user@local.app').slice(0, 254),
-        displayName: (user.displayName || 'Glow-Up User').slice(0, 120),
-        lastSyncDeviceId: deviceId,
-        updatedAt: serverTimestamp()
-      });
-    }
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) {
-      return;
-    }
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-async function safeServerDocGet(
-  ref: ReturnType<typeof doc>
-): Promise<{ exists: boolean; data?: Record<string, any> }> {
-  try {
-    const snap = await getDocFromServer(ref);
-    return snap.exists() ? { exists: true, data: snap.data() as Record<string, any> } : { exists: false };
-  } catch (err) {
-    if (isNetworkOrOfflineError(err)) {
-      return { exists: appStateDocKnownExists };
-    }
-    throw err;
-  }
-}
-
-async function safeDocExists(ref: ReturnType<typeof doc>): Promise<boolean> {
-  try {
-    const snap = await getDoc(ref);
-    return snap.exists();
-  } catch (err) {
-    if (isNetworkOrOfflineError(err)) {
-      return false;
-    }
-    throw err;
-  }
-}
-
-async function writeAppStateDoc(
-  user: User,
-  existsRemotely: boolean,
-  fields: ReturnType<typeof buildAppStateFieldsFromLocalStorage>
-): Promise<void> {
-  const ref = doc(db, 'users', user.uid, 'appState', 'main');
-  if (!existsRemotely) {
-    await setDoc(ref, {
-      ...fields,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    setAppStateDocKnownExists(true);
-  } else {
-    await updateDoc(ref, {
-      deviceId: fields.deviceId,
-      updatedAtMs: fields.updatedAtMs,
-      waterLog: fields.waterLog,
-      checklistItems: fields.checklistItems,
-      habitHistory: fields.habitHistory,
-      medsHistory: fields.medsHistory,
-      checklistRoutineStart: fields.checklistRoutineStart,
-      ryabStartDate: fields.ryabStartDate,
-      ordineStartDate: fields.ordineStartDate,
-      streak: fields.streak,
-      userNotes: fields.userNotes,
-      mediaLinks: fields.mediaLinks,
-      storeProducts: fields.storeProducts,
-      progressPhotos: fields.progressPhotos,
-      routinePlanner: fields.routinePlanner,
-      updatedAt: serverTimestamp()
-    });
-  }
-}
-
-async function pushAppStateToFirestore(): Promise<void> {
-  const user = currentUser;
-  if (!user || !user.emailVerified) return;
-
+async function pushAppStateToServer(keepalive = false): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    emitSyncStatus({
-      isOnline: false,
-      status: 'offline_queued',
-      hasPendingWrites: true
-    });
+    emitSyncStatus({ isOnline: false, status: 'offline_queued' });
     return;
   }
 
@@ -1309,115 +873,114 @@ async function pushAppStateToFirestore(): Promise<void> {
   }
 
   isPushingAppState = true;
-  const path = `users/${user.uid}/appState/main`;
-  const ref = doc(db, 'users', user.uid, 'appState', 'main');
-
-  emitSyncStatus({
-    status: 'syncing',
-    errorMessage: null
-  });
+  emitSyncStatus({ status: 'syncing' });
 
   try {
-    // Check server before first write so offline-created changes NEVER overwrite existing remote phone data
-    if (!appStateDocKnownExists) {
-      const serverCheck = await safeServerDocGet(ref);
-      if (serverCheck.exists && serverCheck.data) {
-        setAppStateDocKnownExists(true);
-        const pendingOps = loadPendingOps();
-        if (hasPendingAppStateOps(pendingOps)) {
-          const merged = mergeRemoteWithPendingLocal(serverCheck.data, pendingOps);
-          applyRemoteAppStateToLocalStorage(merged);
-        } else {
-          applyRemoteAppStateToLocalStorage(serverCheck.data);
-          emitSyncStatus({
-            status: 'synced',
-            hasPendingWrites: false,
-            lastSyncedAtIso: new Date().toISOString(),
-            errorMessage: null
-          });
-          return;
-        }
-      }
-    }
-
     const pushStartMs = Date.now();
-    const fields = buildAppStateFieldsFromLocalStorage(user.uid);
+    const opsSnapshot = loadPendingOps();
+    const fields = buildAppStateFieldsFromLocalStorage();
 
-    try {
-      await writeAppStateDoc(user, appStateDocKnownExists, fields);
-    } catch (writeErr: any) {
-      const code = writeErr?.code || '';
-      if (code === 'not-found' && appStateDocKnownExists) {
-        setAppStateDocKnownExists(false);
-        await writeAppStateDoc(user, false, fields);
-      } else if (code === 'permission-denied' && !appStateDocKnownExists) {
-        // Race: doc actually existed on server -> merge server state + pending ops and updateDoc
-        const serverSnap = await getDocFromServer(ref);
-        if (serverSnap.exists()) {
-          setAppStateDocKnownExists(true);
-          const merged = mergeRemoteWithPendingLocal(
-            serverSnap.data() as Record<string, any>,
-            loadPendingOps()
-          );
-          applyRemoteAppStateToLocalStorage(merged);
-          const mergedFields = buildAppStateFieldsFromLocalStorage(user.uid);
-          await writeAppStateDoc(user, true, mergedFields);
-        } else {
-          throw writeErr;
-        }
-      } else {
-        throw writeErr;
-      }
+    const resp = await fetch('/api/sync/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive,
+      body: JSON.stringify({
+        deviceId: fields.deviceId,
+        state: fields,
+        ops: opsSnapshot
+      })
+    });
+
+    if (!resp.ok) {
+      throw new Error(`Sync HTTP ${resp.status}`);
     }
+
+    const json = (await resp.json()) as {
+      ok?: boolean;
+      version?: number;
+      state?: Record<string, any>;
+    };
 
     clearPendingAppStateOpsBefore(pushStartMs);
 
-    try {
-      window.localStorage.setItem(
-        SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS,
-        String(fields.updatedAtMs)
-      );
-      window.localStorage.setItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID, fields.deviceId);
-    } catch {
-      // ignore
+    // If newer ops arrived while request was in flight, wait for next push; otherwise apply merged state from server
+    if (json.state && !hasPendingAppStateOps()) {
+      applyRemoteAppStateToLocalStorage(json.state, json.version);
     }
 
-    const stillPending = hasPendingAppStateOps();
     emitSyncStatus({
-      status: !navigator.onLine ? 'offline_queued' : stillPending ? 'syncing' : 'synced',
-      hasPendingWrites: stillPending,
+      status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
       lastSyncedAtIso: new Date().toISOString(),
       errorMessage: null
     });
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) {
-      emitSyncStatus({
-        isOnline: false,
-        status: 'offline_queued',
-        hasPendingWrites: true
-      });
-      return;
-    }
+  } catch {
     emitSyncStatus({
-      status: 'error',
-      errorMessage: error instanceof Error ? error.message : 'Errore sync cloud'
+      isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+      status: 'offline_queued'
     });
-    handleFirestoreError(error, OperationType.WRITE, path);
   } finally {
     isPushingAppState = false;
     if (rerunAppStatePushAfter) {
       rerunAppStatePushAfter = false;
       if (typeof navigator === 'undefined' || navigator.onLine) {
-        void pushAppStateToFirestore();
+        void pushAppStateToServer();
       }
     }
   }
 }
 
-async function pushPostureToFirestore() {
-  const user = currentUser;
-  if (!user || !user.emailVerified) return;
+async function pullAppStateFromServer(): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  if (isPushingAppState || appStateDebounceTimer !== null) return;
 
+  try {
+    const resp = await fetch('/api/sync/state', { cache: 'no-store' });
+    if (!resp.ok) return;
+    const json = (await resp.json()) as {
+      exists: boolean;
+      version: number;
+      updatedAtMs?: number;
+      deviceId?: string;
+      state: Record<string, any> | null;
+    };
+
+    if (!json.exists || !json.state) {
+      if (hasMeaningfulLocalAppData()) {
+        await pushAppStateToServer();
+      }
+      return;
+    }
+
+    if (hasPendingAppStateOps()) {
+      await pushAppStateToServer();
+      return;
+    }
+
+    const lastVersion =
+      parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_VERSION) || '0', 10) || 0;
+    const lastMs =
+      parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS) || '0', 10) || 0;
+    const lastDev = window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID) || '';
+
+    const remoteMs = typeof json.state.updatedAtMs === 'number' ? json.state.updatedAtMs : 0;
+    const remoteDev = typeof json.state.deviceId === 'string' ? json.state.deviceId : '';
+
+    if (json.version !== lastVersion || remoteMs !== lastMs || remoteDev !== lastDev) {
+      applyRemoteAppStateToLocalStorage(json.state, json.version);
+    }
+
+    emitSyncStatus({
+      status: 'synced',
+      isOnline: true,
+      lastSyncedAtIso: new Date().toISOString(),
+      errorMessage: null
+    });
+  } catch {
+    // stay silent if offline/unreachable
+  }
+}
+
+async function pushPostureToServer(keepalive = false): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     emitSyncStatus({ isOnline: false, status: 'offline_queued' });
     return;
@@ -1429,335 +992,89 @@ async function pushPostureToFirestore() {
     { normalPhotoUrl: '', normalPhotoUrl2: '', goodPhotoUrl: '', goodPhotoUrl2: '', notes: '' }
   );
 
-  // Meta doc (notes + updatedAt)
-  const metaPath = `users/${user.uid}/postureSlots/meta`;
-  const metaRef = doc(db, 'users', user.uid, 'postureSlots', 'meta');
   try {
-    const metaPayload = {
-      ownerId: user.uid,
-      slotId: 'meta',
-      value: '',
-      notes: String(posture.notes || '').slice(0, 5000),
-      updatedAtStr: String(posture.updatedAt || '').slice(0, 64)
-    };
-    let metaExists = knownPostureExistingSlots.has('meta');
-    if (!metaExists) {
-      metaExists = await safeDocExists(metaRef);
+    const resp = await fetch('/api/sync/posture', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive,
+      body: JSON.stringify({
+        deviceId: getOrCreateDeviceId(),
+        posture
+      })
+    });
+    if (!resp.ok) return;
+    const json = (await resp.json()) as { version?: number };
+
+    const ops = loadPendingOps();
+    if (
+      ops.dirtySections.POSTURE_COMPARISON &&
+      ops.dirtySections.POSTURE_COMPARISON <= pushStartMs
+    ) {
+      delete ops.dirtySections.POSTURE_COMPARISON;
+      savePendingOps(ops);
     }
-    if (!metaExists) {
-      await setDoc(metaRef, { ...metaPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    } else {
-      await updateDoc(metaRef, {
-        value: metaPayload.value,
-        notes: metaPayload.notes,
-        updatedAtStr: metaPayload.updatedAtStr,
-        updatedAt: serverTimestamp()
+    if (typeof json.version === 'number') {
+      window.localStorage.setItem(SYNC_META_KEYS.LAST_POSTURE_VERSION, String(json.version));
+    }
+  } catch {
+    // queued for next online sync
+  }
+}
+
+async function pullPostureFromServer(): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  if (postureDebounceTimer !== null) return;
+
+  if (loadPendingOps().dirtySections.POSTURE_COMPARISON) {
+    await pushPostureToServer();
+    return;
+  }
+
+  try {
+    const resp = await fetch('/api/sync/posture', { cache: 'no-store' });
+    if (!resp.ok) return;
+    const json = (await resp.json()) as {
+      exists: boolean;
+      version: number;
+      posture: PostureComparisonData | null;
+    };
+
+    if (!json.exists || !json.posture) {
+      const localPosture = safeJsonParse<PostureComparisonData | null>(
+        window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON),
+        null
+      );
+      if (
+        localPosture &&
+        (localPosture.normalPhotoUrl ||
+          localPosture.normalPhotoUrl2 ||
+          localPosture.goodPhotoUrl ||
+          localPosture.goodPhotoUrl2 ||
+          localPosture.notes)
+      ) {
+        await pushPostureToServer();
+      }
+      return;
+    }
+
+    const lastVersion =
+      parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_POSTURE_VERSION) || '0', 10) || 0;
+    const currentLocal = safeJsonParse<PostureComparisonData>(
+      window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON),
+      { normalPhotoUrl: '', normalPhotoUrl2: '', goodPhotoUrl: '', goodPhotoUrl2: '', notes: '' }
+    );
+    const nextJson = JSON.stringify(json.posture);
+    if (json.version !== lastVersion || nextJson !== JSON.stringify(currentLocal)) {
+      runAsRemoteUpdate(() => {
+        window.localStorage.setItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON, nextJson);
+        window.localStorage.setItem(SYNC_META_KEYS.LAST_POSTURE_VERSION, String(json.version));
+        snapshotLocalHashesFromStorage();
       });
+      notifyAppDataUpdated();
     }
-    knownPostureExistingSlots.add('meta');
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) return;
-    handleFirestoreError(error, OperationType.WRITE, metaPath);
+  } catch {
+    // ignore offline errors
   }
-
-  for (const slotKey of POSTURE_SLOT_KEYS) {
-    const rawVal = String(posture[slotKey] || '');
-    const slotPath = `users/${user.uid}/postureSlots/${slotKey}`;
-    const slotRef = doc(db, 'users', user.uid, 'postureSlots', slotKey);
-
-    try {
-      let slotExists = knownPostureExistingSlots.has(slotKey);
-      if (!slotExists) {
-        slotExists = await safeDocExists(slotRef);
-      }
-
-      if (!rawVal) {
-        if (slotExists) {
-          await deleteDoc(slotRef);
-          knownPostureExistingSlots.delete(slotKey);
-        }
-        continue;
-      }
-
-      const safeValue = await compressDataUrlForFirestore(rawVal, 740000);
-      if (!slotExists) {
-        await setDoc(slotRef, {
-          ownerId: user.uid,
-          slotId: slotKey,
-          value: safeValue,
-          notes: '',
-          updatedAtStr: String(posture.updatedAt || '').slice(0, 64),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-      } else {
-        await updateDoc(slotRef, {
-          value: safeValue,
-          notes: '',
-          updatedAtStr: String(posture.updatedAt || '').slice(0, 64),
-          updatedAt: serverTimestamp()
-        });
-      }
-      knownPostureExistingSlots.add(slotKey);
-    } catch (error) {
-      if (isNetworkOrOfflineError(error)) return;
-      handleFirestoreError(error, OperationType.WRITE, slotPath);
-    }
-  }
-
-  const ops = loadPendingOps();
-  if (ops.dirtySections.POSTURE_COMPARISON && ops.dirtySections.POSTURE_COMPARISON <= pushStartMs) {
-    delete ops.dirtySections.POSTURE_COMPARISON;
-    savePendingOps(ops);
-  }
-  emitSyncStatus({
-    status: hasAnyPendingSyncOps() ? 'syncing' : 'synced'
-  });
-}
-
-async function externalizeAndUploadSlotPhoto(
-  uid: string,
-  sessionId: string,
-  slot: ShavingPhotoSlot | undefined,
-  fallbackId: string
-): Promise<ShavingPhotoSlot | undefined> {
-  if (!slot || !slot.dataUrl) return slot;
-  if (!slot.dataUrl.startsWith('data:image/')) {
-    return stripUndefinedDeep(slot);
-  }
-
-  const photoId = sanitizeId(slot.id || fallbackId, 'shv_ph');
-  const photoPath = `users/${uid}/shavingPhotos/${photoId}`;
-  if (!uploadedPhotoIds.has(photoId)) {
-    const photoRef = doc(db, 'users', uid, 'shavingPhotos', photoId);
-    try {
-      const existsAlready = await safeDocExists(photoRef);
-      if (!existsAlready) {
-        const compressed = await compressDataUrlForFirestore(slot.dataUrl, 740000);
-        await setDoc(photoRef, {
-          ownerId: uid,
-          photoId,
-          sessionId: sanitizeId(sessionId, 'shave'),
-          dataUrl: compressed,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-      }
-      uploadedPhotoIds.add(photoId);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, photoPath);
-    }
-  }
-
-  return stripUndefinedDeep({
-    ...slot,
-    id: photoId,
-    dataUrl: `firestore-photo://${photoId}`
-  });
-}
-
-async function externalizeShavingSession(
-  uid: string,
-  session: ShavingSession
-): Promise<ShavingSession> {
-  const safeSessionId = sanitizeId(session.id, 'shave');
-  const angles: ShavingAngle[] = ['left', 'front', 'right'];
-
-  const cloneAngle = async (angle: ShavingAngle): Promise<ShavingAnglePhotos> => {
-    const src = session.photos?.[angle] || {};
-    const beforeList = Array.isArray(src.beforeList)
-      ? await Promise.all(
-          src.beforeList.map((p, idx) =>
-            externalizeAndUploadSlotPhoto(uid, safeSessionId, p, `${safeSessionId}_${angle}_b_${idx}`)
-          )
-        )
-      : [];
-    const afterList = Array.isArray(src.afterList)
-      ? await Promise.all(
-          src.afterList.map((p, idx) =>
-            externalizeAndUploadSlotPhoto(uid, safeSessionId, p, `${safeSessionId}_${angle}_a_${idx}`)
-          )
-        )
-      : [];
-    const validBeforeList = beforeList.filter(Boolean) as ShavingPhotoSlot[];
-    const validAfterList = afterList.filter(Boolean) as ShavingPhotoSlot[];
-    const before =
-      validBeforeList[0] ||
-      (await externalizeAndUploadSlotPhoto(uid, safeSessionId, src.before, `${safeSessionId}_${angle}_b0`));
-    const after =
-      validAfterList[0] ||
-      (await externalizeAndUploadSlotPhoto(uid, safeSessionId, src.after, `${safeSessionId}_${angle}_a0`));
-
-    const result: ShavingAnglePhotos = {
-      beforeList: validBeforeList,
-      afterList: validAfterList
-    };
-    if (before) result.before = before;
-    if (after) result.after = after;
-    return result;
-  };
-
-  const [left, front, right] = await Promise.all(angles.map(cloneAngle));
-
-  const extraShots = Array.isArray(session.extraShots)
-    ? await Promise.all(
-        session.extraShots.slice(0, 30).map(async (extra, eIdx) => {
-          const bList = Array.isArray(extra.beforeList)
-            ? await Promise.all(
-                extra.beforeList.map((p, pIdx) =>
-                  externalizeAndUploadSlotPhoto(
-                    uid,
-                    safeSessionId,
-                    p,
-                    `${safeSessionId}_ex_${eIdx}_b_${pIdx}`
-                  )
-                )
-              )
-            : [];
-          const aList = Array.isArray(extra.afterList)
-            ? await Promise.all(
-                extra.afterList.map((p, pIdx) =>
-                  externalizeAndUploadSlotPhoto(
-                    uid,
-                    safeSessionId,
-                    p,
-                    `${safeSessionId}_ex_${eIdx}_a_${pIdx}`
-                  )
-                )
-              )
-            : [];
-          return {
-            id: sanitizeId(extra.id || `extra_${eIdx}`, 'extra'),
-            label: String(extra.label || 'Zona Extra').slice(0, 120),
-            beforeList: bList.filter(Boolean) as ShavingPhotoSlot[],
-            afterList: aList.filter(Boolean) as ShavingPhotoSlot[]
-          };
-        })
-      )
-    : [];
-
-  return {
-    ...session,
-    id: safeSessionId,
-    title: String(session.title || 'Sessione Rasatura').slice(0, 200),
-    notes: String(session.notes || '').slice(0, 10000),
-    photos: { left, front, right },
-    extraShots
-  };
-}
-
-async function resolveSlotPhotoFromFirestore(
-  uid: string,
-  slot: ShavingPhotoSlot | undefined,
-  localPhotoCache: Map<string, string>
-): Promise<ShavingPhotoSlot | undefined> {
-  if (!slot || !slot.dataUrl) return slot;
-  const prefix = 'firestore-photo://';
-  if (!slot.dataUrl.startsWith(prefix)) return slot;
-
-  const photoId = sanitizeId(slot.dataUrl.slice(prefix.length), 'shv_ph');
-  const cached = localPhotoCache.get(photoId);
-  if (cached) {
-    return { ...slot, id: photoId, dataUrl: cached };
-  }
-
-  const photoPath = `users/${uid}/shavingPhotos/${photoId}`;
-  try {
-    const snap = await getDoc(doc(db, 'users', uid, 'shavingPhotos', photoId));
-    if (snap.exists()) {
-      const dataUrl = String(snap.data()?.dataUrl || '');
-      if (dataUrl) {
-        uploadedPhotoIds.add(photoId);
-        return { ...slot, id: photoId, dataUrl };
-      }
-    }
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) {
-      return slot;
-    }
-    handleFirestoreError(error, OperationType.GET, photoPath);
-  }
-  return slot;
-}
-
-async function resolveShavingSessionPhotos(
-  uid: string,
-  remoteSession: ShavingSession,
-  localSessions: ShavingSession[]
-): Promise<ShavingSession> {
-  const localPhotoCache = new Map<string, string>();
-  for (const s of localSessions) {
-    const allSlots: (ShavingPhotoSlot | undefined)[] = [
-      s.photos?.left?.before,
-      s.photos?.left?.after,
-      ...(s.photos?.left?.beforeList || []),
-      ...(s.photos?.left?.afterList || []),
-      s.photos?.front?.before,
-      s.photos?.front?.after,
-      ...(s.photos?.front?.beforeList || []),
-      ...(s.photos?.front?.afterList || []),
-      s.photos?.right?.before,
-      s.photos?.right?.after,
-      ...(s.photos?.right?.beforeList || []),
-      ...(s.photos?.right?.afterList || []),
-      ...(s.extraShots || []).flatMap((e) => [...(e.beforeList || []), ...(e.afterList || [])])
-    ];
-    for (const sl of allSlots) {
-      if (sl?.id && sl.dataUrl && !sl.dataUrl.startsWith('firestore-photo://')) {
-        localPhotoCache.set(sl.id, sl.dataUrl);
-      }
-    }
-  }
-
-  const resolveAngle = async (angle: ShavingAngle): Promise<ShavingAnglePhotos> => {
-    const src = remoteSession.photos?.[angle] || {};
-    const beforeList = Array.isArray(src.beforeList)
-      ? ((await Promise.all(
-          src.beforeList.map((p) => resolveSlotPhotoFromFirestore(uid, p, localPhotoCache))
-        )).filter(Boolean) as ShavingPhotoSlot[])
-      : [];
-    const afterList = Array.isArray(src.afterList)
-      ? ((await Promise.all(
-          src.afterList.map((p) => resolveSlotPhotoFromFirestore(uid, p, localPhotoCache))
-        )).filter(Boolean) as ShavingPhotoSlot[])
-      : [];
-    const before =
-      beforeList[0] || (await resolveSlotPhotoFromFirestore(uid, src.before, localPhotoCache));
-    const after =
-      afterList[0] || (await resolveSlotPhotoFromFirestore(uid, src.after, localPhotoCache));
-    return {
-      ...(before ? { before } : {}),
-      ...(after ? { after } : {}),
-      beforeList,
-      afterList
-    };
-  };
-
-  const [left, front, right] = await Promise.all([
-    resolveAngle('left'),
-    resolveAngle('front'),
-    resolveAngle('right')
-  ]);
-
-  const extraShots = Array.isArray(remoteSession.extraShots)
-    ? await Promise.all(
-        remoteSession.extraShots.map(async (ex) => ({
-          ...ex,
-          beforeList: ((await Promise.all(
-            (ex.beforeList || []).map((p) => resolveSlotPhotoFromFirestore(uid, p, localPhotoCache))
-          )).filter(Boolean) as ShavingPhotoSlot[]),
-          afterList: ((await Promise.all(
-            (ex.afterList || []).map((p) => resolveSlotPhotoFromFirestore(uid, p, localPhotoCache))
-          )).filter(Boolean) as ShavingPhotoSlot[])
-        }))
-      )
-    : [];
-
-  return {
-    ...remoteSession,
-    photos: { left, front, right },
-    extraShots
-  };
 }
 
 export async function pushShavingSessionToFirestore(session: ShavingSession): Promise<void> {
@@ -1770,58 +1087,22 @@ export async function pushShavingSessionToFirestore(session: ShavingSession): Pr
   delete ops.pendingShavingDeleteIds[safeId];
   savePendingOps(ops);
 
-  const user = currentUser;
-  if (!user || !user.emailVerified) return;
-
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     emitSyncStatus({ isOnline: false, status: 'offline_queued' });
     return;
   }
 
-  const sessionPath = `users/${user.uid}/shavingSessions/${safeId}`;
-  const sessionRef = doc(db, 'users', user.uid, 'shavingSessions', safeId);
-
   try {
-    const clean = await externalizeShavingSession(user.uid, session);
-    const payload = {
-      ownerId: user.uid,
-      id: safeId,
-      createdAtIso: String(clean.createdAtIso || new Date().toISOString()).slice(0, 64),
-      updatedAtIso: String(clean.updatedAtIso || new Date().toISOString()).slice(0, 64),
-      dayLabel: String(clean.dayLabel || '').slice(0, 32),
-      dateStr: String(clean.dateStr || '').slice(0, 32),
-      timeStr: String(clean.timeStr || '').slice(0, 32),
-      title: String(clean.title || 'Sessione Rasatura').slice(0, 200),
-      notes: String(clean.notes || '').slice(0, 10000),
-      photos: clean.photos,
-      extraShots: clean.extraShots || []
-    };
-
-    let sessionExists = knownShavingSessionIds.has(safeId);
-    if (!sessionExists) {
-      sessionExists = await safeDocExists(sessionRef);
-    }
-
-    if (!sessionExists) {
-      await setDoc(sessionRef, {
-        ...payload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-    } else {
-      await updateDoc(sessionRef, {
-        updatedAtIso: payload.updatedAtIso,
-        dayLabel: payload.dayLabel,
-        dateStr: payload.dateStr,
-        timeStr: payload.timeStr,
-        title: payload.title,
-        notes: payload.notes,
-        photos: payload.photos,
-        extraShots: payload.extraShots,
-        updatedAt: serverTimestamp()
-      });
-    }
-    knownShavingSessionIds.add(safeId);
+    const resp = await fetch('/api/sync/shaving/upsert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: getOrCreateDeviceId(),
+        session: { ...session, id: safeId }
+      })
+    });
+    if (!resp.ok) return;
+    const json = (await resp.json()) as { version?: number };
 
     const latestOps = loadPendingOps();
     if (
@@ -1831,16 +1112,15 @@ export async function pushShavingSessionToFirestore(session: ShavingSession): Pr
       delete latestOps.pendingShavingUpsertIds[safeId];
       savePendingOps(latestOps);
     }
+    if (typeof json.version === 'number') {
+      window.localStorage.setItem(SYNC_META_KEYS.LAST_SHAVING_VERSION, String(json.version));
+    }
     emitSyncStatus({
       status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
       lastSyncedAtIso: new Date().toISOString()
     });
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) {
-      emitSyncStatus({ isOnline: false, status: 'offline_queued' });
-      return;
-    }
-    handleFirestoreError(error, OperationType.WRITE, sessionPath);
+  } catch {
+    emitSyncStatus({ isOnline: false, status: 'offline_queued' });
   }
 }
 
@@ -1854,18 +1134,23 @@ export async function deleteShavingSessionFromFirestore(sessionId: string): Prom
   delete ops.pendingShavingUpsertIds[safeId];
   savePendingOps(ops);
 
-  const user = currentUser;
-  if (!user || !user.emailVerified) return;
-
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     emitSyncStatus({ isOnline: false, status: 'offline_queued' });
     return;
   }
 
-  const sessionPath = `users/${user.uid}/shavingSessions/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'users', user.uid, 'shavingSessions', safeId));
-    knownShavingSessionIds.delete(safeId);
+    const resp = await fetch('/api/sync/shaving/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: getOrCreateDeviceId(),
+        sessionId: safeId
+      })
+    });
+    if (!resp.ok) return;
+    const json = (await resp.json()) as { version?: number };
+
     const latestOps = loadPendingOps();
     if (
       latestOps.pendingShavingDeleteIds[safeId] &&
@@ -1874,16 +1159,93 @@ export async function deleteShavingSessionFromFirestore(sessionId: string): Prom
       delete latestOps.pendingShavingDeleteIds[safeId];
       savePendingOps(latestOps);
     }
+    if (typeof json.version === 'number') {
+      window.localStorage.setItem(SYNC_META_KEYS.LAST_SHAVING_VERSION, String(json.version));
+    }
     emitSyncStatus({
       status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
       lastSyncedAtIso: new Date().toISOString()
     });
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) {
-      emitSyncStatus({ isOnline: false, status: 'offline_queued' });
+  } catch {
+    emitSyncStatus({ isOnline: false, status: 'offline_queued' });
+  }
+}
+
+async function syncShavingWithServer(): Promise<void> {
+  if (!shavingBridge) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+  try {
+    const ops = loadPendingOps();
+    for (const delId of Object.keys(ops.pendingShavingDeleteIds)) {
+      await deleteShavingSessionFromFirestore(delId);
+    }
+
+    const localSessions = await shavingBridge.getAllSessions();
+    const latestOpsAfterDel = loadPendingOps();
+    for (const s of localSessions) {
+      const safeId = sanitizeId(s.id, 'shave');
+      if (latestOpsAfterDel.pendingShavingUpsertIds[safeId]) {
+        await pushShavingSessionToFirestore(s);
+      }
+    }
+
+    const resp = await fetch('/api/sync/shaving', { cache: 'no-store' });
+    if (!resp.ok) return;
+    const json = (await resp.json()) as {
+      exists: boolean;
+      version: number;
+      sessions: ShavingSession[];
+      deletedIds: string[];
+    };
+
+    if (!json.exists) {
+      for (const ls of localSessions) {
+        const safeId = sanitizeId(ls.id, 'shave');
+        if (
+          !loadPendingOps().pendingShavingDeleteIds[safeId] &&
+          ls.id !== 'shave_prima_rasatura_2026_11_14'
+        ) {
+          await pushShavingSessionToFirestore(ls);
+        }
+      }
       return;
     }
-    handleFirestoreError(error, OperationType.DELETE, sessionPath);
+
+    const latestOps = loadPendingOps();
+    const remoteSessions = (json.sessions || []).filter(
+      (s) => !latestOps.pendingShavingDeleteIds[s.id] && !latestOps.pendingShavingUpsertIds[s.id]
+    );
+    const deletedSet = new Set(json.deletedIds || []);
+    const remoteIdSet = new Set(remoteSessions.map((s) => s.id));
+
+    for (const ls of localSessions) {
+      const safeId = sanitizeId(ls.id, 'shave');
+      if (
+        !remoteIdSet.has(safeId) &&
+        !deletedSet.has(safeId) &&
+        !latestOps.pendingShavingDeleteIds[safeId] &&
+        ls.id !== 'shave_prima_rasatura_2026_11_14'
+      ) {
+        await pushShavingSessionToFirestore(ls);
+      }
+    }
+
+    await runAsRemoteUpdateAsync(async () => {
+      if (!shavingBridge) return;
+      for (const delId of deletedSet) {
+        if (!latestOps.pendingShavingUpsertIds[delId]) {
+          await shavingBridge.deleteSession(delId);
+        }
+      }
+      if (remoteSessions.length > 0) {
+        await shavingBridge.importSessions(remoteSessions);
+      }
+    });
+    window.localStorage.setItem(SYNC_META_KEYS.LAST_SHAVING_VERSION, String(json.version));
+    notifyAppDataUpdated();
+  } catch {
+    // stay silent offline
   }
 }
 
@@ -1891,503 +1253,92 @@ export function notifyLocalStorageKeyChanged(keyAlias: string, storageKey: strin
   if (typeof window === 'undefined' || isApplyingRemoteUpdate()) return;
   const currentRaw = window.localStorage.getItem(storageKey) || '';
   const prevRaw = lastKnownHashes[keyAlias] ?? '';
-  if (prevRaw === currentRaw) {
-    return;
-  }
+  if (prevRaw === currentRaw) return;
+
   const nowMs = Date.now();
   lastKnownHashes[keyAlias] = currentRaw;
-  setLastLocalEditMs(nowMs);
   recordDiffIntoPendingOps(keyAlias, prevRaw, currentRaw, nowMs);
 
-  if (!currentUser || !currentUser.emailVerified) {
-    emitSyncStatus({
-      status: 'local_only'
-    });
-    return;
-  }
-
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    emitSyncStatus({
-      isOnline: false,
-      status: 'offline_queued'
-    });
+    emitSyncStatus({ isOnline: false, status: 'offline_queued' });
     return;
   }
 
   if (keyAlias === 'POSTURE_COMPARISON') {
-    if (postureDebounceTimer !== null) {
-      window.clearTimeout(postureDebounceTimer);
-    }
+    if (postureDebounceTimer !== null) window.clearTimeout(postureDebounceTimer);
     emitSyncStatus({ status: 'syncing' });
     postureDebounceTimer = window.setTimeout(() => {
       postureDebounceTimer = null;
-      void pushPostureToFirestore();
-    }, 220);
+      void pushPostureToServer();
+    }, 80);
     return;
   }
 
-  if (appStateDebounceTimer !== null) {
-    window.clearTimeout(appStateDebounceTimer);
-  }
+  if (appStateDebounceTimer !== null) window.clearTimeout(appStateDebounceTimer);
   emitSyncStatus({ status: 'syncing' });
-  const delayMs = 15;
   appStateDebounceTimer = window.setTimeout(() => {
     appStateDebounceTimer = null;
-    void pushAppStateToFirestore();
-  }, delayMs);
+    void pushAppStateToServer();
+  }, 15);
 }
 
-async function reconcileOfflineChangesNow(forcePull = false): Promise<void> {
-  const user = currentUser;
-  if (!user || !user.emailVerified) return;
+async function reconcileAll(force = false): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   if (isReconciling) return;
 
   const now = Date.now();
-  const ops = loadPendingOps();
-  const hasPending = hasAnyPendingSyncOps(ops);
-  if (!hasPending && !forcePull) return;
-  if (!hasPending && forcePull && now - lastReconcileCheckMs < 3000) return;
+  const hasPending = hasAnyPendingSyncOps();
+  if (!hasPending && !force && now - lastPullAtMs < 3500) return;
 
   isReconciling = true;
-  lastReconcileCheckMs = now;
+  lastPullAtMs = now;
   try {
-    const ref = doc(db, 'users', user.uid, 'appState', 'main');
-    if (hasPendingAppStateOps(ops)) {
-      const serverCheck = await safeServerDocGet(ref);
-      if (serverCheck.exists && serverCheck.data) {
-        setAppStateDocKnownExists(true);
-        const merged = mergeRemoteWithPendingLocal(serverCheck.data, loadPendingOps());
-        applyRemoteAppStateToLocalStorage(merged);
-      }
-      await pushAppStateToFirestore();
-    } else if (forcePull) {
-      const serverCheck = await safeServerDocGet(ref);
-      if (serverCheck.exists && serverCheck.data) {
-        setAppStateDocKnownExists(true);
-        const remoteMs =
-          typeof serverCheck.data.updatedAtMs === 'number' ? serverCheck.data.updatedAtMs : 0;
-        const lastAppliedRemoteMs =
-          parseInt(
-            window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS) || '0',
-            10
-          ) || 0;
-        const lastAppliedDeviceId =
-          window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID) || '';
-        const isBrandNewRemoteWrite =
-          remoteMs !== lastAppliedRemoteMs ||
-          (typeof serverCheck.data.deviceId === 'string' &&
-            serverCheck.data.deviceId !== lastAppliedDeviceId);
-        if (isBrandNewRemoteWrite) {
-          applyRemoteAppStateToLocalStorage(serverCheck.data);
-        }
-        emitSyncStatus({
-          status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
-          lastSyncedAtIso: new Date().toISOString(),
-          errorMessage: null
-        });
-      }
+    if (hasPendingAppStateOps()) {
+      await pushAppStateToServer();
+    } else {
+      await pullAppStateFromServer();
     }
-
-    if (loadPendingOps().dirtySections.POSTURE_COMPARISON) {
-      await pushPostureToFirestore();
-    }
-
-    const latestOps = loadPendingOps();
-    const deleteIds = Object.keys(latestOps.pendingShavingDeleteIds);
-    for (const delId of deleteIds) {
-      await deleteShavingSessionFromFirestore(delId);
-    }
-    const upsertIds = Object.keys(latestOps.pendingShavingUpsertIds);
-    if (upsertIds.length > 0 && shavingBridge) {
-      const sessions = await shavingBridge.getAllSessions();
-      for (const s of sessions) {
-        if (latestOps.pendingShavingUpsertIds[sanitizeId(s.id, 'shave')]) {
-          await pushShavingSessionToFirestore(s);
-        }
-      }
-    }
-  } catch (err) {
-    if (!isNetworkOrOfflineError(err)) {
-      emitSyncStatus({
-        status: 'error',
-        errorMessage: err instanceof Error ? err.message : 'Errore sincronizzazione'
-      });
-    }
+    await pullPostureFromServer();
+    await syncShavingWithServer();
   } finally {
     isReconciling = false;
   }
 }
 
-function detachAllFirestoreListeners() {
-  for (const unsub of activeUnsubs) {
+function attachSseListener() {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+  if (sseSource) {
     try {
-      unsub();
+      sseSource.close();
     } catch {
       // ignore
     }
   }
-  activeUnsubs = [];
-  knownPostureExistingSlots.clear();
-  knownShavingSessionIds.clear();
-}
-
-function attachUserSyncListeners(user: User) {
-  detachAllFirestoreListeners();
-  void ensureUserProfileDoc(user);
-
-  const uid = user.uid;
-
-  // 1. Core AppState listener (offline cache + multi-phone real-time sync)
-  const appStatePath = `users/${uid}/appState/main`;
-  const appStateRef = doc(db, 'users', uid, 'appState', 'main');
-
-  const unsubAppState = onSnapshot(
-    appStateRef,
-    { includeMetadataChanges: true },
-    (snap) => {
-      const pending = snap.metadata.hasPendingWrites;
-      const fromCache = snap.metadata.fromCache;
-
-      if (!snap.exists()) {
-        // NEVER overwrite remote server while reading an empty local cache!
-        if (fromCache) {
-          emitSyncStatus({
-            status: navigator.onLine
-              ? 'syncing'
-              : hasAnyPendingSyncOps()
-              ? 'offline_queued'
-              : 'offline_ready'
-          });
+  try {
+    const es = new EventSource('/api/sync/events');
+    es.addEventListener('sync', (evt: MessageEvent) => {
+      try {
+        const payload = JSON.parse(evt.data) as {
+          kind: 'state' | 'posture' | 'shaving';
+          deviceId?: string;
+        };
+        if (payload.deviceId && payload.deviceId === getOrCreateDeviceId()) {
           return;
         }
-        // Server explicitly confirmed no doc exists yet -> upload local data cleanly
-        setAppStateDocKnownExists(false);
-        void pushAppStateToFirestore();
-        return;
-      }
-
-      setAppStateDocKnownExists(true);
-      const data = snap.data() as Record<string, any>;
-      const remoteMs = typeof data.updatedAtMs === 'number' ? data.updatedAtMs : 0;
-      const myDeviceId = getOrCreateDeviceId();
-
-      // Skip our own in-flight echoes or while a local debounce write is about to run
-      if ((pending && data.deviceId === myDeviceId) || appStateDebounceTimer !== null) {
-        emitSyncStatus({
-          status: navigator.onLine ? 'syncing' : 'offline_queued',
-          hasPendingWrites: true
-        });
-        return;
-      }
-
-      const ops = loadPendingOps();
-      if (hasPendingAppStateOps(ops)) {
-        // We have un-synced local/offline edits -> merge ON TOP of latest remote state
-        if (!fromCache || !navigator.onLine) {
-          const merged = mergeRemoteWithPendingLocal(data, ops);
-          applyRemoteAppStateToLocalStorage(merged);
+        if (payload.kind === 'state') {
+          void pullAppStateFromServer();
+        } else if (payload.kind === 'posture') {
+          void pullPostureFromServer();
+        } else if (payload.kind === 'shaving') {
+          void syncShavingWithServer();
         }
-        if (navigator.onLine && !fromCache) {
-          void pushAppStateToFirestore();
-        } else {
-          emitSyncStatus({
-            status: navigator.onLine ? 'syncing' : 'offline_queued',
-            hasPendingWrites: true
-          });
-        }
-        return;
+      } catch {
+        // ignore malformed event
       }
-
-      // No un-synced local edits -> accept remote data from the other phone (regardless of clock skew!)
-      const lastAppliedRemoteMs =
-        parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS) || '0', 10) || 0;
-      const lastAppliedDeviceId =
-        window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID) || '';
-
-      // First-time link safeguard: if this phone never synced before and remote has empty history while local has data, preserve & upload local data
-      if (lastAppliedRemoteMs === 0 && !fromCache) {
-        const remoteHabitCount = Object.keys(data.habitHistory || {}).length;
-        const remoteMedsCount = Object.keys(data.medsHistory || {}).length;
-        const remoteNotesCount = Array.isArray(data.userNotes) ? data.userNotes.length : 0;
-        const localHabit = safeJsonParse<HabitHistoryMap>(
-          window.localStorage.getItem(APP_DATA_STORAGE_KEYS.HABIT_HISTORY),
-          {}
-        );
-        const localMeds = safeJsonParse<Record<string, any>>(
-          window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDS_HISTORY),
-          {}
-        );
-        const localNotes = safeJsonParse<unknown[]>(
-          window.localStorage.getItem(APP_DATA_STORAGE_KEYS.USER_NOTES),
-          []
-        );
-        if (
-          remoteHabitCount === 0 &&
-          remoteMedsCount === 0 &&
-          remoteNotesCount === 0 &&
-          (Object.keys(localHabit).length > 0 ||
-            Object.keys(localMeds).length > 0 ||
-            localNotes.length > 0)
-        ) {
-          void pushAppStateToFirestore();
-          return;
-        }
-      }
-
-      const isBrandNewRemoteWrite =
-        remoteMs !== lastAppliedRemoteMs ||
-        (typeof data.deviceId === 'string' && data.deviceId !== lastAppliedDeviceId);
-
-      if (isBrandNewRemoteWrite) {
-        applyRemoteAppStateToLocalStorage(data);
-      }
-
-      emitSyncStatus({
-        status: pending
-          ? navigator.onLine
-            ? 'syncing'
-            : 'offline_queued'
-          : navigator.onLine
-          ? 'synced'
-          : 'offline_ready',
-        hasPendingWrites: pending || hasAnyPendingSyncOps(),
-        lastSyncedAtIso: !pending && !fromCache ? new Date().toISOString() : currentSyncState.lastSyncedAtIso,
-        errorMessage: null
-      });
-    },
-    (error) => {
-      if (isNetworkOrOfflineError(error)) {
-        emitSyncStatus({
-          isOnline: false,
-          status: hasAnyPendingSyncOps() ? 'offline_queued' : 'offline_ready'
-        });
-        return;
-      }
-      emitSyncStatus({
-        status: 'error',
-        errorMessage: error.message
-      });
-      handleFirestoreError(error, OperationType.GET, appStatePath);
-    }
-  );
-  activeUnsubs.push(unsubAppState);
-
-  // 2. Posture Comparison Slots listener
-  const postureColPath = `users/${uid}/postureSlots`;
-  const postureQuery = query(
-    collection(db, 'users', uid, 'postureSlots'),
-    where('ownerId', '==', uid)
-  );
-  let initialPostureChecked = false;
-
-  const unsubPosture = onSnapshot(
-    postureQuery,
-    { includeMetadataChanges: true },
-    (snap) => {
-      knownPostureExistingSlots.clear();
-      snap.forEach((d) => knownPostureExistingSlots.add(d.id));
-
-      if (snap.empty) {
-        if (!initialPostureChecked && !snap.metadata.fromCache) {
-          initialPostureChecked = true;
-          const localPosture = safeJsonParse<PostureComparisonData | null>(
-            window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON),
-            null
-          );
-          if (
-            localPosture &&
-            (localPosture.normalPhotoUrl ||
-              localPosture.normalPhotoUrl2 ||
-              localPosture.goodPhotoUrl ||
-              localPosture.goodPhotoUrl2 ||
-              localPosture.notes)
-          ) {
-            void pushPostureToFirestore();
-          }
-        }
-        return;
-      }
-      if (!snap.metadata.fromCache) {
-        initialPostureChecked = true;
-      }
-
-      if (snap.metadata.hasPendingWrites || postureDebounceTimer !== null) return;
-
-      // If local posture changes are queued offline, push local first instead of overwriting them
-      if (loadPendingOps().dirtySections.POSTURE_COMPARISON) {
-        if (navigator.onLine && !snap.metadata.fromCache) {
-          void pushPostureToFirestore();
-        }
-        return;
-      }
-
-      const currentLocal = safeJsonParse<PostureComparisonData>(
-        window.localStorage.getItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON),
-        { normalPhotoUrl: '', normalPhotoUrl2: '', goodPhotoUrl: '', goodPhotoUrl2: '', notes: '' }
-      );
-      const nextPosture: PostureComparisonData = {
-        normalPhotoUrl: '',
-        normalPhotoUrl2: '',
-        goodPhotoUrl: '',
-        goodPhotoUrl2: '',
-        notes: ''
-      };
-
-      snap.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (docSnap.id === 'meta') {
-          nextPosture.notes = String(d.notes || '');
-          if (d.updatedAtStr) nextPosture.updatedAt = String(d.updatedAtStr);
-        } else if (
-          docSnap.id === 'normalPhotoUrl' ||
-          docSnap.id === 'normalPhotoUrl2' ||
-          docSnap.id === 'goodPhotoUrl' ||
-          docSnap.id === 'goodPhotoUrl2'
-        ) {
-          nextPosture[docSnap.id] = String(d.value || '');
-        }
-      });
-
-      const nextJson = JSON.stringify(nextPosture);
-      if (nextJson !== JSON.stringify(currentLocal)) {
-        runAsRemoteUpdate(() => {
-          window.localStorage.setItem(APP_DATA_STORAGE_KEYS.POSTURE_COMPARISON, nextJson);
-          snapshotLocalHashesFromStorage();
-        });
-        notifyAppDataUpdated();
-      }
-    },
-    (error) => {
-      if (isNetworkOrOfflineError(error)) return;
-      emitSyncStatus({ status: 'error', errorMessage: error.message });
-      handleFirestoreError(error, OperationType.LIST, postureColPath);
-    }
-  );
-  activeUnsubs.push(unsubPosture);
-
-  // 3. Shaving Sessions listener
-  const shavingColPath = `users/${uid}/shavingSessions`;
-  const shavingQuery = query(
-    collection(db, 'users', uid, 'shavingSessions'),
-    where('ownerId', '==', uid)
-  );
-  let initialShavingChecked = false;
-
-  const unsubShaving = onSnapshot(
-    shavingQuery,
-    { includeMetadataChanges: true },
-    (snap) => {
-      knownShavingSessionIds.clear();
-      snap.forEach((d) => knownShavingSessionIds.add(d.id));
-
-      void (async () => {
-        if (!shavingBridge) return;
-        const localSessions = await shavingBridge.getAllSessions();
-        const ops = loadPendingOps();
-
-        if (snap.empty) {
-          if (!initialShavingChecked && !snap.metadata.fromCache) {
-            initialShavingChecked = true;
-            for (const s of localSessions) {
-              const safeId = sanitizeId(s.id, 'shave');
-              if (!ops.pendingShavingDeleteIds[safeId]) {
-                await pushShavingSessionToFirestore(s);
-              }
-            }
-          }
-          return;
-        }
-
-        const isFirstServerSnapshot = !initialShavingChecked && !snap.metadata.fromCache;
-        if (!snap.metadata.fromCache) {
-          initialShavingChecked = true;
-        }
-
-        if (snap.metadata.hasPendingWrites) return;
-
-        // Flush any queued offline shaving deletes/upserts when online
-        if (navigator.onLine && !snap.metadata.fromCache) {
-          for (const delId of Object.keys(ops.pendingShavingDeleteIds)) {
-            await deleteShavingSessionFromFirestore(delId);
-          }
-          for (const ls of localSessions) {
-            const safeId = sanitizeId(ls.id, 'shave');
-            if (ops.pendingShavingUpsertIds[safeId]) {
-              await pushShavingSessionToFirestore(ls);
-            }
-          }
-        }
-
-        const latestOps = loadPendingOps();
-        const remoteRawSessions: ShavingSession[] = [];
-        snap.forEach((d) => {
-          if (latestOps.pendingShavingDeleteIds[d.id] || latestOps.pendingShavingUpsertIds[d.id]) {
-            return;
-          }
-          const data = d.data() as any;
-          remoteRawSessions.push({
-            id: data.id || d.id,
-            createdAtIso: data.createdAtIso,
-            updatedAtIso: data.updatedAtIso,
-            dayLabel: data.dayLabel || '',
-            dateStr: data.dateStr || '',
-            timeStr: data.timeStr || '',
-            title: data.title || 'Sessione Rasatura',
-            notes: data.notes || '',
-            photos: data.photos,
-            extraShots: data.extraShots || []
-          });
-        });
-
-        const resolvedSessions = await Promise.all(
-          remoteRawSessions.map((rs) => resolveShavingSessionPhotos(uid, rs, localSessions))
-        );
-
-        const removedIds = snap
-          .docChanges()
-          .filter((c) => c.type === 'removed')
-          .map((c) => c.doc.id)
-          .filter((id) => !latestOps.pendingShavingUpsertIds[id]);
-
-        if (isFirstServerSnapshot) {
-          const remoteIds = new Set(resolvedSessions.map((s) => s.id));
-          for (const ls of localSessions) {
-            const safeId = sanitizeId(ls.id, 'shave');
-            if (
-              !remoteIds.has(ls.id) &&
-              !removedIds.includes(ls.id) &&
-              !latestOps.pendingShavingDeleteIds[safeId] &&
-              ls.id !== 'shave_prima_rasatura_2026_11_14'
-            ) {
-              await pushShavingSessionToFirestore(ls);
-            }
-          }
-        }
-
-        await runAsRemoteUpdateAsync(async () => {
-          if (shavingBridge) {
-            for (const rid of removedIds) {
-              await shavingBridge.deleteSession(rid);
-            }
-            if (resolvedSessions.length > 0) {
-              await shavingBridge.importSessions(resolvedSessions);
-            }
-          }
-        });
-        notifyAppDataUpdated();
-      })();
-    },
-    (error) => {
-      if (isNetworkOrOfflineError(error)) return;
-      emitSyncStatus({ status: 'error', errorMessage: error.message });
-      handleFirestoreError(error, OperationType.LIST, shavingColPath);
-    }
-  );
-  activeUnsubs.push(unsubShaving);
-
-  if (typeof navigator === 'undefined' || navigator.onLine) {
-    void reconcileOfflineChangesNow(true);
+    });
+    sseSource = es;
+  } catch {
+    // SSE unsupported or blocked -> polling fallback handles it
   }
 }
 
@@ -2402,173 +1353,67 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
     window.addEventListener('online', () => {
       emitSyncStatus({
         isOnline: true,
-        status: currentUser
-          ? hasAnyPendingSyncOps()
-            ? 'syncing'
-            : 'synced'
-          : 'local_only'
+        status: hasAnyPendingSyncOps() ? 'syncing' : 'synced'
       });
-      void reconcileOfflineChangesNow(true);
-    });
-
-    const flushPendingOnExit = () => {
-      if (!currentUser || !currentUser.emailVerified) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      if (appStateDebounceTimer !== null) {
-        window.clearTimeout(appStateDebounceTimer);
-        appStateDebounceTimer = null;
-        void pushAppStateToFirestore();
-      }
-      if (postureDebounceTimer !== null) {
-        window.clearTimeout(postureDebounceTimer);
-        postureDebounceTimer = null;
-        void pushPostureToFirestore();
-      }
-    };
-
-    window.addEventListener('pagehide', flushPendingOnExit);
-    window.addEventListener('focus', () => {
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        void reconcileOfflineChangesNow(true);
-      }
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        flushPendingOnExit();
-      } else if (document.visibilityState === 'visible') {
-        if (typeof navigator === 'undefined' || navigator.onLine) {
-          void reconcileOfflineChangesNow(true);
-        }
-      }
+      attachSseListener();
+      void reconcileAll(true);
     });
 
     window.addEventListener('offline', () => {
       emitSyncStatus({
         isOnline: false,
-        status: currentUser
-          ? hasAnyPendingSyncOps()
-            ? 'offline_queued'
-            : 'offline_ready'
-          : 'local_only'
+        status: hasAnyPendingSyncOps() ? 'offline_queued' : 'offline_ready'
       });
     });
-  }
 
-  onAuthStateChanged(auth, (user) => {
-    currentUser = user;
-    if (user && user.emailVerified) {
-      const onlineNow = typeof navigator !== 'undefined' ? navigator.onLine : true;
-      emitSyncStatus({
-        isAuthReady: true,
-        isOnline: onlineNow,
-        status: onlineNow
-          ? 'syncing'
-          : hasAnyPendingSyncOps()
-          ? 'offline_queued'
-          : 'offline_ready',
-        userEmail: user.email || null,
-        userUid: user.uid,
-        errorMessage: null
-      });
-      attachUserSyncListeners(user);
-    } else {
-      detachAllFirestoreListeners();
-      emitSyncStatus({
-        isAuthReady: true,
-        status: 'local_only',
-        userEmail: null,
-        userUid: null,
-        errorMessage: null
-      });
-    }
-  });
-}
-
-export async function signInWithGoogleForSync(): Promise<{
-  ok: boolean;
-  email?: string | null;
-  error?: string;
-}> {
-  try {
-    await authPersistenceReady;
-    const result = await signInWithPopup(auth, googleProvider);
-    return { ok: true, email: result.user.email };
-  } catch (error: any) {
-    const code = error?.code || '';
-    let msg = error?.message || 'Accesso Google annullato o bloccato.';
-    if (code === 'auth/popup-blocked') {
-      msg = 'Popup bloccato dal telefono: consenti i popup per questo sito oppure aprilo in Chrome/Safari.';
-    } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      msg = 'Finestra Google chiusa prima di completare il login.';
-    } else if (code === 'auth/operation-not-supported-in-this-environment') {
-      msg = 'Questo browser integrato blocca il login Google: apri il link direttamente in Chrome o Safari.';
-    } else if (code === 'auth/unauthorized-domain') {
-      msg = 'Dominio non autorizzato per il login Google.';
-    } else if (code === 'auth/network-request-failed') {
-      msg = 'Connessione assente: attiva internet per accedere con Google la prima volta.';
-    }
-    emitSyncStatus({ status: 'error', errorMessage: msg });
-    return { ok: false, error: msg };
-  }
-}
-
-export async function signOutFromSync(): Promise<void> {
-  detachAllFirestoreListeners();
-  setAppStateDocKnownExists(false);
-  await firebaseSignOut(auth);
-}
-
-export async function forceSyncNow(): Promise<void> {
-  const user = currentUser;
-  if (!user || !user.emailVerified) return;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    emitSyncStatus({ isOnline: false, status: 'offline_queued' });
-    return;
-  }
-
-  emitSyncStatus({ status: 'syncing', errorMessage: null });
-
-  const appStateRef = doc(db, 'users', user.uid, 'appState', 'main');
-  const serverCheck = await safeServerDocGet(appStateRef);
-  if (serverCheck.exists && serverCheck.data) {
-    setAppStateDocKnownExists(true);
-    const ops = loadPendingOps();
-    if (hasPendingAppStateOps(ops)) {
-      const merged = mergeRemoteWithPendingLocal(serverCheck.data, ops);
-      applyRemoteAppStateToLocalStorage(merged);
-      await pushAppStateToFirestore();
-    } else {
-      applyRemoteAppStateToLocalStorage(serverCheck.data);
-    }
-  } else {
-    await pushAppStateToFirestore();
-  }
-
-  if (loadPendingOps().dirtySections.POSTURE_COMPARISON) {
-    await pushPostureToFirestore();
-  }
-
-  if (shavingBridge) {
-    const ops = loadPendingOps();
-    for (const delId of Object.keys(ops.pendingShavingDeleteIds)) {
-      await deleteShavingSessionFromFirestore(delId);
-    }
-    const sessions = await shavingBridge.getAllSessions();
-    for (const s of sessions) {
-      if (ops.pendingShavingUpsertIds[sanitizeId(s.id, 'shave')] || !knownShavingSessionIds.has(s.id)) {
-        await pushShavingSessionToFirestore(s);
+    const flushOnExit = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (appStateDebounceTimer !== null) {
+        window.clearTimeout(appStateDebounceTimer);
+        appStateDebounceTimer = null;
+        void pushAppStateToServer(true);
+      } else if (hasPendingAppStateOps()) {
+        void pushAppStateToServer(true);
       }
+      if (postureDebounceTimer !== null) {
+        window.clearTimeout(postureDebounceTimer);
+        postureDebounceTimer = null;
+        void pushPostureToServer(true);
+      }
+    };
+
+    window.addEventListener('pagehide', flushOnExit);
+    window.addEventListener('focus', () => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void reconcileAll(true);
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushOnExit();
+      } else if (document.visibilityState === 'visible') {
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          void reconcileAll(true);
+        }
+      }
+    });
+
+    if (pollIntervalId === null) {
+      pollIntervalId = window.setInterval(() => {
+        if (
+          document.visibilityState === 'visible' &&
+          (typeof navigator === 'undefined' || navigator.onLine)
+        ) {
+          void reconcileAll(false);
+        }
+      }, 5000);
     }
   }
 
-  await getDocs(
-    query(collection(db, 'users', user.uid, 'shavingSessions'), where('ownerId', '==', user.uid))
-  );
-
-  emitSyncStatus({
-    status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
-    lastSyncedAtIso: new Date().toISOString()
-  });
+  attachSseListener();
+  if (typeof navigator === 'undefined' || navigator.onLine) {
+    void reconcileAll(true);
+  }
 }
 
 export async function markAllLocalSectionsDirtyAndSync(): Promise<void> {
@@ -2597,12 +1442,8 @@ export async function markAllLocalSectionsDirtyAndSync(): Promise<void> {
     }
   }
 
-  if (currentUser && currentUser.emailVerified) {
-    if (typeof navigator === 'undefined' || navigator.onLine) {
-      await reconcileOfflineChangesNow();
-    } else {
-      emitSyncStatus({ isOnline: false, status: 'offline_queued' });
-    }
+  if (typeof navigator === 'undefined' || navigator.onLine) {
+    await reconcileAll(true);
   }
 }
 
