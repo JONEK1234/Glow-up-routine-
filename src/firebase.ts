@@ -27,7 +27,7 @@ export const db = initializeFirestore(
 );
 
 export const auth = getAuth(app);
-setPersistence(auth, browserLocalPersistence).catch(() => {
+export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {
   // Fallback safely if persistence API is restricted in iframe/private mode
 });
 

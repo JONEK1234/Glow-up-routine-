@@ -21,6 +21,7 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  authPersistenceReady,
   db,
   googleProvider,
   handleFirestoreError,
@@ -52,6 +53,7 @@ export type SyncStatusKind =
 
 export interface SyncStatusSnapshot {
   status: SyncStatusKind;
+  isAuthReady: boolean;
   isOnline: boolean;
   hasPendingWrites: boolean;
   pendingChangesCount: number;
@@ -142,6 +144,7 @@ let postureDebounceTimer: number | null = null;
 let isPushingAppState = false;
 let rerunAppStatePushAfter = false;
 let isReconciling = false;
+let lastReconcileCheckMs = 0;
 let shavingBridge: ShavingLocalBridge | null = null;
 let activeUnsubs: Unsubscribe[] = [];
 
@@ -273,6 +276,7 @@ function hasAnyPendingSyncOps(ops: PendingSyncOps = loadPendingOps()): boolean {
 
 let currentSyncState: SyncStatusSnapshot = {
   status: 'local_only',
+  isAuthReady: false,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   hasPendingWrites: false,
   pendingChangesCount: 0,
@@ -524,25 +528,33 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
     safeJsonParse<unknown[]>(
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.USER_NOTES),
       []
-    ).slice(0, 500)
+    )
+      .filter((x) => Boolean(x && typeof x === 'object'))
+      .slice(0, 500)
   );
   const mediaLinks = stripUndefinedDeep(
     safeJsonParse<unknown[]>(
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDIA_LINKS),
       []
-    ).slice(0, 200)
+    )
+      .filter((x) => Boolean(x && typeof x === 'object'))
+      .slice(0, 200)
   );
   const storeProducts = stripUndefinedDeep(
     safeJsonParse<unknown[]>(
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STORE_PRODUCTS),
       []
-    ).slice(0, 100)
+    )
+      .filter((x) => Boolean(x && typeof x === 'object'))
+      .slice(0, 100)
   );
   const rawProgressPhotos = stripUndefinedDeep(
     safeJsonParse<any[]>(
       window.localStorage.getItem(APP_DATA_STORAGE_KEYS.PROGRESS_PHOTOS),
       []
-    ).slice(0, 100)
+    )
+      .filter((x) => Boolean(x && typeof x === 'object'))
+      .slice(0, 100)
   );
   // Keep appState/main comfortably below Firestore's 1MB document limit
   const progressPhotos = rawProgressPhotos.filter(
@@ -553,9 +565,11 @@ function buildAppStateFieldsFromLocalStorage(uid: string) {
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
     null
   );
-  const sourceActivities = Array.isArray(rawRoutinePlanner?.activities)
-    ? rawRoutinePlanner.activities
-    : DEFAULT_FREE_TIME_ACTIVITIES;
+  const sourceActivities = (
+    Array.isArray(rawRoutinePlanner?.activities)
+      ? rawRoutinePlanner.activities
+      : DEFAULT_FREE_TIME_ACTIVITIES
+  ).filter((a): a is NonNullable<typeof a> => Boolean(a && typeof a === 'object'));
   const cleanActivities = sourceActivities.slice(0, 80).map((a) =>
     stripUndefinedDeep({
       id: String(a.id || `act_${Date.now()}`).slice(0, 100),
@@ -1916,25 +1930,30 @@ export function notifyLocalStorageKeyChanged(keyAlias: string, storageKey: strin
     window.clearTimeout(appStateDebounceTimer);
   }
   emitSyncStatus({ status: 'syncing' });
-  const delayMs = keyAlias === 'ROUTINE_PLANNER' ? 60 : 180;
+  const delayMs = 15;
   appStateDebounceTimer = window.setTimeout(() => {
     appStateDebounceTimer = null;
     void pushAppStateToFirestore();
   }, delayMs);
 }
 
-async function reconcileOfflineChangesNow(): Promise<void> {
+async function reconcileOfflineChangesNow(forcePull = false): Promise<void> {
   const user = currentUser;
   if (!user || !user.emailVerified) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   if (isReconciling) return;
 
-  isReconciling = true;
-  try {
-    const ops = loadPendingOps();
+  const now = Date.now();
+  const ops = loadPendingOps();
+  const hasPending = hasAnyPendingSyncOps(ops);
+  if (!hasPending && !forcePull) return;
+  if (!hasPending && forcePull && now - lastReconcileCheckMs < 3000) return;
 
+  isReconciling = true;
+  lastReconcileCheckMs = now;
+  try {
+    const ref = doc(db, 'users', user.uid, 'appState', 'main');
     if (hasPendingAppStateOps(ops)) {
-      const ref = doc(db, 'users', user.uid, 'appState', 'main');
       const serverCheck = await safeServerDocGet(ref);
       if (serverCheck.exists && serverCheck.data) {
         setAppStateDocKnownExists(true);
@@ -1942,6 +1961,32 @@ async function reconcileOfflineChangesNow(): Promise<void> {
         applyRemoteAppStateToLocalStorage(merged);
       }
       await pushAppStateToFirestore();
+    } else if (forcePull) {
+      const serverCheck = await safeServerDocGet(ref);
+      if (serverCheck.exists && serverCheck.data) {
+        setAppStateDocKnownExists(true);
+        const remoteMs =
+          typeof serverCheck.data.updatedAtMs === 'number' ? serverCheck.data.updatedAtMs : 0;
+        const lastAppliedRemoteMs =
+          parseInt(
+            window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS) || '0',
+            10
+          ) || 0;
+        const lastAppliedDeviceId =
+          window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID) || '';
+        const isBrandNewRemoteWrite =
+          remoteMs !== lastAppliedRemoteMs ||
+          (typeof serverCheck.data.deviceId === 'string' &&
+            serverCheck.data.deviceId !== lastAppliedDeviceId);
+        if (isBrandNewRemoteWrite) {
+          applyRemoteAppStateToLocalStorage(serverCheck.data);
+        }
+        emitSyncStatus({
+          status: hasAnyPendingSyncOps() ? 'syncing' : 'synced',
+          lastSyncedAtIso: new Date().toISOString(),
+          errorMessage: null
+        });
+      }
     }
 
     if (loadPendingOps().dirtySections.POSTURE_COMPARISON) {
@@ -2059,6 +2104,36 @@ function attachUserSyncListeners(user: User) {
         parseInt(window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_APPLIED_MS) || '0', 10) || 0;
       const lastAppliedDeviceId =
         window.localStorage.getItem(SYNC_META_KEYS.LAST_REMOTE_DEVICE_ID) || '';
+
+      // First-time link safeguard: if this phone never synced before and remote has empty history while local has data, preserve & upload local data
+      if (lastAppliedRemoteMs === 0 && !fromCache) {
+        const remoteHabitCount = Object.keys(data.habitHistory || {}).length;
+        const remoteMedsCount = Object.keys(data.medsHistory || {}).length;
+        const remoteNotesCount = Array.isArray(data.userNotes) ? data.userNotes.length : 0;
+        const localHabit = safeJsonParse<HabitHistoryMap>(
+          window.localStorage.getItem(APP_DATA_STORAGE_KEYS.HABIT_HISTORY),
+          {}
+        );
+        const localMeds = safeJsonParse<Record<string, any>>(
+          window.localStorage.getItem(APP_DATA_STORAGE_KEYS.MEDS_HISTORY),
+          {}
+        );
+        const localNotes = safeJsonParse<unknown[]>(
+          window.localStorage.getItem(APP_DATA_STORAGE_KEYS.USER_NOTES),
+          []
+        );
+        if (
+          remoteHabitCount === 0 &&
+          remoteMedsCount === 0 &&
+          remoteNotesCount === 0 &&
+          (Object.keys(localHabit).length > 0 ||
+            Object.keys(localMeds).length > 0 ||
+            localNotes.length > 0)
+        ) {
+          void pushAppStateToFirestore();
+          return;
+        }
+      }
 
       const isBrandNewRemoteWrite =
         remoteMs !== lastAppliedRemoteMs ||
@@ -2311,8 +2386,8 @@ function attachUserSyncListeners(user: User) {
   );
   activeUnsubs.push(unsubShaving);
 
-  if ((typeof navigator === 'undefined' || navigator.onLine) && hasAnyPendingSyncOps()) {
-    void reconcileOfflineChangesNow();
+  if (typeof navigator === 'undefined' || navigator.onLine) {
+    void reconcileOfflineChangesNow(true);
   }
 }
 
@@ -2333,7 +2408,7 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
             : 'synced'
           : 'local_only'
       });
-      void reconcileOfflineChangesNow();
+      void reconcileOfflineChangesNow(true);
     });
 
     const flushPendingOnExit = () => {
@@ -2352,12 +2427,17 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
     };
 
     window.addEventListener('pagehide', flushPendingOnExit);
+    window.addEventListener('focus', () => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void reconcileOfflineChangesNow(true);
+      }
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         flushPendingOnExit();
       } else if (document.visibilityState === 'visible') {
-        if (navigator.onLine && hasAnyPendingSyncOps()) {
-          void reconcileOfflineChangesNow();
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          void reconcileOfflineChangesNow(true);
         }
       }
     });
@@ -2379,6 +2459,7 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
     if (user && user.emailVerified) {
       const onlineNow = typeof navigator !== 'undefined' ? navigator.onLine : true;
       emitSyncStatus({
+        isAuthReady: true,
         isOnline: onlineNow,
         status: onlineNow
           ? 'syncing'
@@ -2393,6 +2474,7 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
     } else {
       detachAllFirestoreListeners();
       emitSyncStatus({
+        isAuthReady: true,
         status: 'local_only',
         userEmail: null,
         userUid: null,
@@ -2408,17 +2490,22 @@ export async function signInWithGoogleForSync(): Promise<{
   error?: string;
 }> {
   try {
+    await authPersistenceReady;
     const result = await signInWithPopup(auth, googleProvider);
     return { ok: true, email: result.user.email };
   } catch (error: any) {
     const code = error?.code || '';
     let msg = error?.message || 'Accesso Google annullato o bloccato.';
     if (code === 'auth/popup-blocked') {
-      msg = 'Popup bloccato dal browser: consenti i popup per questo sito e riprova.';
-    } else if (code === 'auth/popup-closed-by-user') {
-      msg = 'Finestra di accesso chiusa prima di completare il login.';
+      msg = 'Popup bloccato dal telefono: consenti i popup per questo sito oppure aprilo in Chrome/Safari.';
+    } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      msg = 'Finestra Google chiusa prima di completare il login.';
+    } else if (code === 'auth/operation-not-supported-in-this-environment') {
+      msg = 'Questo browser integrato blocca il login Google: apri il link direttamente in Chrome o Safari.';
+    } else if (code === 'auth/unauthorized-domain') {
+      msg = 'Dominio non autorizzato per il login Google.';
     } else if (code === 'auth/network-request-failed') {
-      msg = 'Connessione internet assente: collegati alla rete per accedere con Google la prima volta.';
+      msg = 'Connessione assente: attiva internet per accedere con Google la prima volta.';
     }
     emitSyncStatus({ status: 'error', errorMessage: msg });
     return { ok: false, error: msg };
