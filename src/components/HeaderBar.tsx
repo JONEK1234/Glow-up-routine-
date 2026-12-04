@@ -257,11 +257,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
               ) : (
                 <Cloud className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="hidden xs:inline">
+              <span className="inline whitespace-nowrap">
                 {syncState.status === 'synced'
                   ? 'Sync'
                   : syncState.status === 'offline_queued'
-                  ? 'In coda'
+                  ? syncState.pendingChangesCount > 0
+                    ? `Coda (${syncState.pendingChangesCount})`
+                    : 'In coda'
                   : syncState.status === 'offline_ready'
                   ? 'Offline'
                   : syncState.status === 'syncing'
@@ -288,7 +290,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
             <div className="flex items-center gap-2 min-w-0">
               <Smartphone className="w-4 h-4 text-cyan-300 shrink-0" />
               <span className="text-[11px] text-cyan-100 font-medium truncate">
-                Collega entrambi i telefoni (anche offline)
+                {syncState.pendingChangesCount > 0
+                  ? `Hai ${syncState.pendingChangesCount} modifiche offline: collega Google per inviarle all'altro telefono`
+                  : 'Collega Google su entrambi i telefoni (salva anche offline)'}
               </span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -620,9 +624,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
                       }`}
                     >
                       {syncState.status === 'synced'
-                        ? 'Sincronizzato in tempo reale'
+                        ? 'Sincronizzato su entrambi i telefoni'
                         : syncState.status === 'offline_queued'
-                        ? 'Offline (modifiche salvate in coda)'
+                        ? `Offline (${syncState.pendingChangesCount || 1} modifiche in coda)`
                         : syncState.status === 'offline_ready'
                         ? 'Offline (memoria locale pronta)'
                         : syncState.status === 'error'

@@ -21,9 +21,7 @@ export const StoreShowcaseTab: React.FC = () => {
   const [badge, setBadge] = useState('🔥 Top Seller');
   const [conversionCta, setConversionCta] = useState('Acquista Ora');
 
-  useEffect(() => {
-    storageHelper.saveStoreProducts(products);
-  }, [products]);
+  // Store products are persisted explicitly on user additions
 
   useEffect(() => {
     const syncProducts = () => {
@@ -62,7 +60,11 @@ export const StoreShowcaseTab: React.FC = () => {
       conversionCta: conversionCta.trim() || 'Acquista Ora'
     };
 
-    setProducts(prev => [newProduct, ...prev]);
+    setProducts((prev) => {
+      const next = [newProduct, ...prev];
+      storageHelper.saveStoreProducts(next);
+      return next;
+    });
 
     // Reset form
     setTitle('');

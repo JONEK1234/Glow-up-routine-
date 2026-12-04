@@ -97,16 +97,34 @@ export const DailyChecklistTab: React.FC = () => {
     [items, history, todayIso, routineStartIso]
   );
 
-  useEffect(() => {
-    storageHelper.saveHabitHistory(history);
-    const todayRecord = history[todayIso] || {};
-    const syncedItems = items.map((item) => ({
+  const persistChecklistMutation = (
+    nextHistory: HabitHistoryMap,
+    nextItems: ChecklistItem[],
+    opts?: { saveHistory?: boolean; saveItems?: boolean }
+  ) => {
+    const saveHist = opts?.saveHistory ?? true;
+    const saveList = opts?.saveItems ?? true;
+
+    const todayRecord = nextHistory[todayIso] || {};
+    const syncedItems = nextItems.map((item) => ({
       ...item,
       completed: Boolean(todayRecord[item.id])
     }));
-    storageHelper.saveChecklist(syncedItems);
-    storageHelper.saveStreak(Math.max(1, streak));
-  }, [history, items, todayIso, streak]);
+
+    if (saveHist) {
+      storageHelper.saveHabitHistory(nextHistory);
+    }
+    if (saveList) {
+      storageHelper.saveChecklist(syncedItems);
+    }
+    const nextStreak = calculateConsecutiveStreak(
+      syncedItems,
+      nextHistory,
+      todayIso,
+      routineStartIso
+    );
+    storageHelper.saveStreak(Math.max(1, nextStreak));
+  };
 
   const handleToggleHabit = (dateIso: string, habitId: string) => {
     const targetHabit = items.find((h) => h.id === habitId);
@@ -114,28 +132,33 @@ export const DailyChecklistTab: React.FC = () => {
     if (dateIso > todayIso) return;
     if (!isHabitScheduledForIso(targetHabit, dateIso)) return;
 
-    setHistory((prev) => {
-      const prevDay = prev[dateIso] || {};
-      const nextVal = !prevDay[habitId];
-      const nextDay = { ...prevDay, [habitId]: nextVal };
-      return { ...prev, [dateIso]: nextDay };
-    });
+    const prevDay = history[dateIso] || {};
+    const nextVal = !prevDay[habitId];
+    const nextHistory: HabitHistoryMap = {
+      ...history,
+      [dateIso]: { ...prevDay, [habitId]: nextVal }
+    };
+    setHistory(nextHistory);
 
+    let nextItems = items;
     if (dateIso === todayIso) {
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.id !== habitId) return item;
-          const nextState = !(history[todayIso]?.[habitId]);
-          return {
-            ...item,
-            completed: nextState,
-            timeCompleted: nextState
-              ? new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
-              : undefined
-          };
-        })
-      );
+      nextItems = items.map((item) => {
+        if (item.id !== habitId) return item;
+        return {
+          ...item,
+          completed: nextVal,
+          timeCompleted: nextVal
+            ? new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+            : undefined
+        };
+      });
+      setItems(nextItems);
     }
+
+    persistChecklistMutation(nextHistory, nextItems, {
+      saveHistory: true,
+      saveItems: dateIso === todayIso
+    });
   };
 
   const handleAddItem = (e: React.FormEvent) => {
@@ -153,7 +176,7 @@ export const DailyChecklistTab: React.FC = () => {
 
     const nextItems = [...items, newItem];
     setItems(nextItems);
-    storageHelper.saveChecklist(nextItems);
+    persistChecklistMutation(history, nextItems, { saveHistory: false, saveItems: true });
     setNewTitle('');
     setShowAddModal(false);
   };
@@ -162,18 +185,24 @@ export const DailyChecklistTab: React.FC = () => {
     e.stopPropagation();
     const nextItems = items.filter((i) => i.id !== id);
     setItems(nextItems);
-    storageHelper.saveChecklist(nextItems);
+    persistChecklistMutation(history, nextItems, { saveHistory: false, saveItems: true });
   };
 
   const resetActiveDay = () => {
-    setHistory((prev) => {
-      const next = { ...prev };
-      delete next[activeDateIso];
-      return next;
-    });
+    const nextHistory = { ...history };
+    delete nextHistory[activeDateIso];
+    setHistory(nextHistory);
+
+    let nextItems = items;
     if (activeDateIso === todayIso) {
-      setItems((prev) => prev.map((i) => ({ ...i, completed: false, timeCompleted: undefined })));
+      nextItems = items.map((i) => ({ ...i, completed: false, timeCompleted: undefined }));
+      setItems(nextItems);
     }
+
+    persistChecklistMutation(nextHistory, nextItems, {
+      saveHistory: true,
+      saveItems: activeDateIso === todayIso
+    });
   };
 
   const handleChangeRoutineStart = (nextIso: string) => {

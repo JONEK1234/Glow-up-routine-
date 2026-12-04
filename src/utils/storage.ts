@@ -1,6 +1,6 @@
 import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap, RoutinePlannerState } from '../types';
 import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
-import { notifyLocalStorageKeyChanged } from './cloudSync';
+import { notifyLocalStorageKeyChanged, refreshLocalStorageHash } from './cloudSync';
 import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
 
 const STORAGE_KEYS = {
@@ -218,6 +218,7 @@ export const storageHelper = {
           } else {
             localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(synced));
           }
+          refreshLocalStorageHash('CHECKLIST', STORAGE_KEYS.CHECKLIST);
           return { items: synced, date: today };
         }
       }
@@ -229,6 +230,7 @@ export const storageHelper = {
     }));
     localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);
     localStorage.setItem(STORAGE_KEYS.CHECKLIST, JSON.stringify(initialSynced));
+    refreshLocalStorageHash('CHECKLIST', STORAGE_KEYS.CHECKLIST);
     return { items: initialSynced, date: today };
   },
 

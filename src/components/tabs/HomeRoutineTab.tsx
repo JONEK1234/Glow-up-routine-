@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { WaterLog } from '../../types';
 import { storageHelper } from '../../utils/storage';
 import { fullAppBackup, BackupSummaryStats } from '../../utils/fullAppBackup';
+import { markAllLocalSectionsDirtyAndSync } from '../../utils/cloudSync';
 import { Droplets, Sun, Activity, Sparkles, Utensils, Moon, Play, Pause, RotateCcw, Check, ChevronRight, Plus, Trash2, Clock, Video, ArrowLeft, Dumbbell, Image as ImageIcon, Maximize2, X, ExternalLink, Zap, Download, FolderUp, HardDrive, Share2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { DynamicStretchingView } from './DynamicStretchingView';
 
@@ -66,10 +67,7 @@ export const HomeRoutineTab: React.FC<HomeRoutineTabProps> = ({
     };
   }, []);
 
-  // Save water updates
-  useEffect(() => {
-    storageHelper.saveWaterLog(water);
-  }, [water]);
+  // Water state is persisted explicitly on user actions (addWater / resetWater)
 
   const showBackupToast = (type: 'success' | 'error', message: string) => {
     setBackupFeedback({ type, message });
@@ -136,6 +134,7 @@ export const HomeRoutineTab: React.FC<HomeRoutineTabProps> = ({
     try {
       const rawText = await file.text();
       const result = await fullAppBackup.importFullBackupContent(rawText);
+      await markAllLocalSectionsDirtyAndSync();
       setWater(storageHelper.getWaterLog());
       await refreshBackupStats();
       onDataRestored?.();
@@ -164,11 +163,13 @@ export const HomeRoutineTab: React.FC<HomeRoutineTabProps> = ({
     setWater(prev => {
       const updated = Math.min(Math.max(0, parseFloat((prev.currentLiters + amountLiters).toFixed(2))), 10.0);
       const historyEntry = { time: new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }), amount: amountLiters };
-      return {
+      const nextLog: WaterLog = {
         ...prev,
         currentLiters: updated,
         history: [historyEntry, ...(prev.history || [])].slice(0, 10)
       };
+      storageHelper.saveWaterLog(nextLog);
+      return nextLog;
     });
   };
 
@@ -184,11 +185,13 @@ export const HomeRoutineTab: React.FC<HomeRoutineTabProps> = ({
   };
 
   const resetWater = () => {
-    setWater({
+    const nextLog: WaterLog = {
       currentLiters: 0,
       targetLiters: 3.0,
       history: []
-    });
+    };
+    setWater(nextLog);
+    storageHelper.saveWaterLog(nextLog);
   };
 
   const waterPercentage = Math.min(Math.round((water.currentLiters / water.targetLiters) * 100), 100);

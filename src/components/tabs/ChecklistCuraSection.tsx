@@ -63,10 +63,7 @@ export const ChecklistCuraSection: React.FC = () => {
     };
   }, []);
 
-  // Persist changes
-  useEffect(() => {
-    storageHelper.saveMedsHistory(medsHistory);
-  }, [medsHistory]);
+  // Meds changes are persisted explicitly on user actions
 
   const handleRyabStartChange = (nextIso: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(nextIso)) return;
@@ -88,13 +85,15 @@ export const ChecklistCuraSection: React.FC = () => {
     setMedsHistory((prev) => {
       const prevDay = prev[activeDateIso] || {};
       const nextVal = !Boolean(prevDay[key]);
-      return {
+      const next = {
         ...prev,
         [activeDateIso]: {
           ...prevDay,
           [key]: nextVal
         }
       };
+      storageHelper.saveMedsHistory(next);
+      return next;
     });
   };
 
@@ -104,13 +103,15 @@ export const ChecklistCuraSection: React.FC = () => {
       const prevDay = prev[activeDateIso] || {};
       const currentSlot = prevDay.montelukast_slot;
       const nextSlot = currentSlot === slot ? '' : slot;
-      return {
+      const next = {
         ...prev,
         [activeDateIso]: {
           ...prevDay,
           montelukast_slot: nextSlot
         }
       };
+      storageHelper.saveMedsHistory(next);
+      return next;
     });
   };
 
@@ -118,6 +119,7 @@ export const ChecklistCuraSection: React.FC = () => {
     setMedsHistory((prev) => {
       const next = { ...prev };
       delete next[activeDateIso];
+      storageHelper.saveMedsHistory(next);
       return next;
     });
   };
