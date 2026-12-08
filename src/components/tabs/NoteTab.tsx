@@ -58,6 +58,7 @@ import { DiabeteGlicemiaPalestraView } from './DiabeteGlicemiaPalestraView';
 import { PrevenzioneEtaArticolazioniView } from './PrevenzioneEtaArticolazioniView';
 import { PrevenzioneMicronutrientiMassaView } from './PrevenzioneMicronutrientiMassaView';
 import { BussolaPianoQuotidianoView } from './BussolaPianoQuotidianoView';
+import { BussolaLeveRealtaView } from './BussolaLeveRealtaView';
 import { scrollToTop } from '../../utils/scrollHelper';
 import { NoteSectionViewId, searchNotesIndex } from '../../utils/notesSearchIndex';
 
@@ -203,14 +204,20 @@ export const NoteTab: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSearchSection, setSelectedSearchSection] = useState<NoteSectionViewId | 'all'>('all');
   const [studyTodayFilter, setStudyTodayFilter] = useState<'tutte' | 'mente_viso' | 'diabete' | 'palestra_ossa'>('tutte');
-  const [bussolaSubTab, setBussolaSubTab] = useState<'pilastri' | 'piano_quotidiano'>('pilastri');
+  const [bussolaSubTab, setBussolaSubTab] = useState<'pilastri' | 'piano_quotidiano' | 'leve_realta'>('pilastri');
 
   // Helper unificato per cambiare vista resettando istantaneamente lo scroll in cima
   const handleOpenView = (view: typeof activeView, subTab?: string) => {
     scrollToTop();
     setInitialSubTab(subTab);
     if (view === 'bussola_mente') {
-      setBussolaSubTab(subTab === 'piano_quotidiano' ? 'piano_quotidiano' : 'pilastri');
+      if (subTab === 'piano_quotidiano') {
+        setBussolaSubTab('piano_quotidiano');
+      } else if (subTab === 'leve_realta') {
+        setBussolaSubTab('leve_realta');
+      } else {
+        setBussolaSubTab('pilastri');
+      }
     }
     setActiveView(view);
   };
@@ -1981,22 +1988,22 @@ export const NoteTab: React.FC = () => {
           </span>
         </div>
 
-        {/* Sub-tab Switcher inside La Mia Bussola */}
-        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-white/[0.04] border border-white/10">
+        {/* Sub-tab Switcher inside La Mia Bussola (3 Sezioni Unite) */}
+        <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-white/[0.04] border border-white/10">
           <button
             type="button"
             onClick={() => {
               setBussolaSubTab('pilastri');
               scrollToTop();
             }}
-            className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`min-h-[44px] py-2 px-2 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 text-center ${
               bussolaSubTab === 'pilastri'
                 ? 'bg-emerald-400 text-black shadow-md shadow-emerald-500/25'
                 : 'text-gray-300 hover:text-white hover:bg-white/5'
             }`}
           >
             <Heart className="w-3.5 h-3.5 shrink-0" />
-            <span>Pace &amp; 6 Pilastri</span>
+            <span>6 Pilastri</span>
           </button>
           <button
             type="button"
@@ -2004,19 +2011,36 @@ export const NoteTab: React.FC = () => {
               setBussolaSubTab('piano_quotidiano');
               scrollToTop();
             }}
-            className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`min-h-[44px] py-2 px-2 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 text-center ${
               bussolaSubTab === 'piano_quotidiano'
                 ? 'bg-cyan-400 text-black shadow-md shadow-cyan-500/25'
                 : 'text-gray-300 hover:text-white hover:bg-white/5'
             }`}
           >
             <Compass className="w-3.5 h-3.5 shrink-0" />
-            <span>Piano Generale Unico</span>
+            <span>Piano Unico</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBussolaSubTab('leve_realta');
+              scrollToTop();
+            }}
+            className={`min-h-[44px] py-2 px-2 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 text-center ${
+              bussolaSubTab === 'leve_realta'
+                ? 'bg-amber-400 text-black shadow-md shadow-amber-500/25'
+                : 'text-gray-300 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span>Leve &amp; Realtà</span>
           </button>
         </div>
 
         {bussolaSubTab === 'piano_quotidiano' ? (
           <BussolaPianoQuotidianoView onOpenSection={handleOpenView} />
+        ) : bussolaSubTab === 'leve_realta' ? (
+          <BussolaLeveRealtaView onOpenSection={handleOpenView} />
         ) : (
           <>
             {/* Quick banner to open Piano Generale Unico */}
@@ -3057,7 +3081,7 @@ export const NoteTab: React.FC = () => {
               </h2>
 
               <p className="text-xs text-gray-200 leading-relaxed font-medium line-clamp-3">
-                Obiettivo n° 1: stare sereno e in pace con te stesso e chi ami + il nuovo Piano Generale Unico da leggere ogni giorno (collo, palestra, capelli e regole fino a Giugno).
+                Obiettivo n° 1: stare sereno e in pace con te stesso e chi ami + Piano Generale Unico quotidiano + nuova 3ª sezione Leve Reali, Dettagli &amp; Realtà sugli Occhi (TikTok vs realtà).
               </p>
             </div>
 
@@ -3068,10 +3092,10 @@ export const NoteTab: React.FC = () => {
 
           <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs relative z-10">
             <span className="text-emerald-300 font-bold flex items-center gap-1.5">
-              <span>Tocca per calma, 6 pilastri &amp; piano quotidiano</span>
+              <span>Tocca per 6 pilastri, piano unico &amp; leve reali</span>
               <Compass className="w-3.5 h-3.5" />
             </span>
-            <span className="text-[10px] text-gray-400 font-semibold">Scienza + Piano Generale Unico</span>
+            <span className="text-[10px] text-gray-400 font-semibold">3 Sezioni Unite • Bussola Completa</span>
           </div>
         </div>
       </div>

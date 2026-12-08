@@ -64,6 +64,15 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     text: 'Piano generale unico quotidiano leggere ogni giorno cosa faccio oggi obiettivo giugno deficit sostenibile proteine alte 10000 passi palestra neck curl isometrie 4 direzioni chin tucks lingua palato respirazione nasale masticazione molari entrambi lati mappa muscoli clavicole deltoide trapezio dorso core braccia capelli balsamo con risciacquo mani a rastrello diffusore micro punta cera fame acqua massaggio linfatico ghiaccio bilancio settimanale.'
   },
   {
+    id: 'bussola_leve_realta',
+    viewId: 'bussola_mente',
+    sectionTitle: 'La Mia Bussola: Tranquillità & Versione Migliore',
+    sectionBadgeColor: 'emerald',
+    subTabId: 'leve_realta',
+    subTitle: 'Leve Reali nel Tempo, Dettagli Dimenticati & Occhi TikTok vs Realtà',
+    text: 'Leve che richiedono tempo ricomposizione corporea grasso corporeo spalle schiena petto collo proporzioni salute pelle imperfezioni segni mesi crema solare SPF UV detergente delicato idratante non schiacciare brufoli sonno profondo sopracciglia cornice viso taglio capelli denti gengive labbra postura globale evitare cambi variabili luci dure foto vicine TikTok occhi vaselina sieri squint liquidi gonfi adolescenza bottiglia fredda massaggio linfatico.'
+  },
+  {
     id: 'studia_oggi_19nov',
     viewId: 'studia_oggi',
     sectionTitle: 'Da Studiare Oggi (19 Nov)',
@@ -144,8 +153,8 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     viewId: 'postura_occhi',
     sectionTitle: 'Mento, postura e occhi',
     sectionBadgeColor: 'amber',
-    subTitle: 'Confronto Foto Postura Normale vs Buona & Occhi',
-    text: 'Mento postura e occhi confronto fotografico postura normale abituale vs postura buona da mantenere sguardo sclera visibilità palpebre hooded eyes sopracciglia hunter eyes rilassamento tensione armonia.'
+    subTitle: 'Confronto Foto Postura Normale vs Buona, Occhi & Realtà vs TikTok',
+    text: 'Mento postura e occhi confronto fotografico postura normale abituale vs postura buona da mantenere sguardo sclera visibilità palpebre hooded eyes sopracciglia hunter eyes rilassamento tensione armonia TikTok realtà vaselina oli squint micro espressioni gonfiore bottiglia fredda massaggio linfatico sonno SPF skincare.'
   },
   {
     id: 'postura_occhi_chintuck',
@@ -308,8 +317,8 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     sectionTitle: 'Giorni di shampoo e giorni texture',
     sectionBadgeColor: 'cyan',
     subTabId: 'refresh',
-    subTitle: 'Considerazioni Finali — Refresh Mattutino & Scienza del Capello',
-    text: 'Refresh mattutino senza shampoo cosa succede durante la notte sudore cuscino legami a idrogeno cheratina bagnare capelli acqua micro-goccia balsamo cuticole film idrolipidico.'
+    subTitle: 'Considerazioni Finali, Ciclo Lun/Mer/Ven Sera & Aria Tiepida Reset Mattutino',
+    text: 'Refresh mattutino senza shampoo cosa succede durante la notte sudore cuscino legami a idrogeno cheratina bagnare capelli acqua micro-goccia balsamo cuticole film idrolipidico Lun Mer Ven sera post palestra 48 ore zero cera sera Mar Gio Sab 20 secondi Mer Ven Dom 10 secondi aria tiepida moderata diffusore aria bollente crespo aria fredda 2 3 secondi barbiere scalare.'
   },
 
   // =========================================================================

@@ -1,4 +1,4 @@
-import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap, RoutinePlannerState } from '../types';
+import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap, RoutinePlannerState, StepLapPreset, StepLapsState } from '../types';
 import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
 import { notifyLocalStorageKeyChanged, refreshLocalStorageHash } from './cloudSync';
 import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
@@ -18,8 +18,14 @@ const STORAGE_KEYS = {
   ORDINE_START_DATE: 'glowup_ordine_start_date_v1',
   USER_NOTES: 'glowup_user_notes_v1',
   POSTURE_COMPARISON: 'glowup_posture_comparison_v1',
-  ROUTINE_PLANNER: 'glowup_routine_planner_v1'
+  ROUTINE_PLANNER: 'glowup_routine_planner_v1',
+  STEP_LAPS: 'glowup_step_laps_v1'
 };
+
+export const DEFAULT_STEP_LAP_PRESETS: StepLapPreset[] = [
+  { id: 'preset_casa', name: 'Giro casa', steps: 50 },
+  { id: 'preset_villa', name: 'Giro villa', steps: 300 }
+];
 
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
   { id: 'h_sleep', title: '8+ ore di sonno', subtitle: 'Recupero notturno completo', category: 'sleep', completed: false },
@@ -496,6 +502,60 @@ export const storageHelper = {
       localStorage.setItem(STORAGE_KEYS.ROUTINE_PLANNER, JSON.stringify(state));
       notifyLocalStorageKeyChanged('ROUTINE_PLANNER', STORAGE_KEYS.ROUTINE_PLANNER);
     } catch (e) {}
+  },
+
+  // Calcolo Giri Passi (Occasionale)
+  getStepLapsState: (): StepLapsState => {
+    const fallback: StepLapsState = {
+      targetSteps: 10000,
+      stepsPerLap: 50,
+      lapsDone: 0,
+      activePresetId: 'preset_casa',
+      presets: DEFAULT_STEP_LAP_PRESETS
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.STEP_LAPS);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        const presets: StepLapPreset[] = Array.isArray(parsed.presets)
+          ? parsed.presets
+              .filter((p: any) => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.steps === 'number' && p.steps >= 1)
+              .map((p: any) => ({
+                id: String(p.id).slice(0, 100),
+                name: String(p.name).slice(0, 80),
+                steps: Math.max(1, Math.min(50000, Math.round(p.steps))),
+                createdAtIso: typeof p.createdAtIso === 'string' ? p.createdAtIso : undefined
+              }))
+          : DEFAULT_STEP_LAP_PRESETS;
+        return {
+          targetSteps:
+            typeof parsed.targetSteps === 'number' && !Number.isNaN(parsed.targetSteps)
+              ? Math.max(100, Math.min(200000, Math.round(parsed.targetSteps)))
+              : 10000,
+          stepsPerLap:
+            typeof parsed.stepsPerLap === 'number' && !Number.isNaN(parsed.stepsPerLap)
+              ? Math.max(1, Math.min(50000, Math.round(parsed.stepsPerLap)))
+              : 50,
+          lapsDone:
+            typeof parsed.lapsDone === 'number' && !Number.isNaN(parsed.lapsDone)
+              ? Math.max(0, Math.min(50000, Math.round(parsed.lapsDone)))
+              : 0,
+          activePresetId:
+            typeof parsed.activePresetId === 'string' ? parsed.activePresetId : null,
+          presets: presets.length > 0 ? presets : DEFAULT_STEP_LAP_PRESETS
+        };
+      }
+    } catch (e) {}
+    return fallback;
+  },
+
+  saveStepLapsState: (state: StepLapsState) => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.STEP_LAPS, JSON.stringify(state));
+      notifyLocalStorageKeyChanged('STEP_LAPS', STORAGE_KEYS.STEP_LAPS);
+    } catch (e) {}
   }
 };
+
 

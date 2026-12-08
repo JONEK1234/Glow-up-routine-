@@ -1194,6 +1194,57 @@ export const MentoPosturaOcchiView: React.FC<MentoPosturaOcchiViewProps> = ({ on
               La cosa fondamentale che ho capito è che questo sguardo profondo <strong>non richiede alcuna contrazione forzata</strong> dei muscoli facciali. Funziona grazie alla micro-inclinazione della testa, al ripasso distensivo della fronte e al rilassamento naturale della palpebra: la linea delle sopracciglia crea un'ombra protettiva sull'occhio per semplice sovrapposizione geometrica.
             </span>
           </div>
+
+          {/* OCCHI & VIDEO TIKTOK VS REALTÀ */}
+          <div className="p-4 rounded-2xl bg-black/65 border border-emerald-400/35 space-y-3">
+            <div className="border-b border-white/10 pb-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">
+                Promemoria Realtà • Anti-Illusioni
+              </span>
+              <h4 className="text-xs sm:text-sm font-black text-white">
+                Occhi &amp; Video TikTok vs Realtà (Cosa Succede Davvero)
+              </h4>
+            </div>
+
+            <p className="text-[11px] text-gray-200 leading-relaxed">
+              La forma dell&apos;orbita ossea non cambia in pochi giorni con esercizi magici. Nei &quot;prima e dopo&quot; virali su TikTok succedono quasi sempre queste <strong>5 cose</strong>:
+            </p>
+
+            <ol className="list-decimal pl-5 space-y-1 text-[11px] text-gray-300">
+              <li>
+                <strong className="text-white">Lucentezza ottica (vaselina / oli / sieri):</strong> riflettono la luce diretta dando un falso effetto di brillantezza e profondità.
+              </li>
+              <li>
+                <strong className="text-white">Micro-espressioni &amp; angolo:</strong> leggero <em>squint</em>, abbassamento volontario delle sopracciglia e inclinazione favorevole di mento/testa.
+              </li>
+              <li>
+                <strong className="text-white">Liquidi momentanei:</strong> occhio più gonfio appena sveglio vs occhio più sgonfio a metà giornata.
+              </li>
+              <li>
+                <strong className="text-white">Crescita su 1–2 anni (adolescenza):</strong> riduzione naturale del grasso infantile su guance e maturazione naturale dell&apos;arcata sopraccigliare.
+              </li>
+              <li>
+                <strong className="text-white">Luci, focale e filtri:</strong> distanza della camera, ombre e filtri automatici.
+              </li>
+            </ol>
+
+            <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/30 space-y-1.5 text-[11px]">
+              <strong className="text-emerald-300 block uppercase tracking-wider text-[10px]">
+                Le 3 Uniche Abitudini Reali per lo Sguardo
+              </strong>
+              <ul className="list-disc pl-4 space-y-1 text-gray-200">
+                <li>
+                  <strong className="text-white">Sonno regolare e profondo</strong> (niente occhiaie da stanchezza né occhi spenti).
+                </li>
+                <li>
+                  <strong className="text-white">Crema solare (SPF) + skincare delicata ogni giorno</strong> (protegge la zona perioculare sottile nel tempo).
+                </li>
+                <li>
+                  <strong className="text-white">Massaggio linfatico leggero + bottiglia fredda</strong> <em>solo</em> nei giorni in cui ci si sveglia gonfi.
+                </li>
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
 

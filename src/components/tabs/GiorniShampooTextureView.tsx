@@ -680,6 +680,67 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
                 Accettare e valorizzare la propria struttura naturale ridurrebbe la necessità di combattere ogni mattina contro la piega che si scompone, ma finché si mantiene uno stile liscio/graffiato, questo metodo di refresh mattutino è indispensabile per resettare i capelli in modo scientifico, pratico e veloce senza rovinarli con lavaggi continui.
               </p>
             </div>
+
+            {/* Piano Semplificato Lun/Mer/Ven Sera + Regola Aria Tiepida Reset Mattutino */}
+            <div className="p-4 rounded-2xl bg-black/70 border border-emerald-400/40 space-y-3">
+              <div className="flex items-center space-x-2 border-b border-white/10 pb-2">
+                <Wind className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">
+                    Aggiornamento Pratico • Schema 48h &amp; Temperature
+                  </span>
+                  <h3 className="text-xs sm:text-sm font-black text-white">
+                    Ciclo Lun / Mer / Ven Sera + Regola Temperature Reset Mattutino
+                  </h3>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-[11px] text-gray-200 leading-relaxed">
+                <div className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/30 space-y-1">
+                  <strong className="text-emerald-300 block">
+                    Sera (Lunedì / Mercoledì / Venerdì — ogni 48h, post palestra):
+                  </strong>
+                  <p>
+                    Shampoo Head &amp; Shoulders (2–3 min) + balsamo con risciacquo + mani a rastrello in avanti + diffusore. <strong className="text-white">ZERO cera la sera</strong>: dai alla cute 48 ore di respiro tra un lavaggio e l&apos;altro e lasci la federa pulita.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-1">
+                    <strong className="text-cyan-300 block">Mattina Mar / Gio / Sab (20 sec):</strong>
+                    <p>
+                      A secco: scuoti delicatamente alle radici con le dita + micro-punta di cera opaca scaldata bene tra i palmi.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-1">
+                    <strong className="text-sky-300 block">Mattina Mer / Ven / Dom (10 sec):</strong>
+                    <p>
+                      Velo d&apos;acqua sulle mani tamponato con l&apos;asciugamano (oppure solo scuotimento a secco per riattivare la cera del giorno prima) + eventuale 30s di diffusore.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/30 space-y-1">
+                  <strong className="text-amber-300 block">
+                    Regola Fisica &amp; Temperature (Aria Tiepida vs Bollente):
+                  </strong>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>
+                      <strong className="text-white">Mai inzuppare o usare phon senza diffusore:</strong> niente testa sotto il rubinetto o spruzzi eccessivi la mattina.
+                    </li>
+                    <li>
+                      <strong className="text-white">Usa aria TIEPIDA / calore moderato (20–30s):</strong> ammorbidisce e resetta i legami a idrogeno senza gonfiare i capelli né aprire le cuticole (l&apos;aria bollente crea crespo e secca il fusto fine; quella solo fredda da subito non scioglie la piega storta).
+                    </li>
+                    <li>
+                      <strong className="text-white">Chiusura opzionale:</strong> <strong className="tabular-nums">2–3 secondi di aria fredda</strong> a fine asciugatura per fissare la forma.
+                    </li>
+                    <li>
+                      <strong className="text-white">Prossimo passo barbiere:</strong> mostra foto di riferimento, fai scalare/alleggerire solo la massa sopra dove serve e accorcia leggermente i lati.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

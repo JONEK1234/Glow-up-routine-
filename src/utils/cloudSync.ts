@@ -24,6 +24,7 @@ import {
   ShavingExtraShot,
   ShavingPhotoSlot,
   ShavingSession,
+  StepLapsState,
   UserNote,
   WaterLog
 } from '../types';
@@ -97,7 +98,8 @@ const APP_DATA_STORAGE_KEYS = {
   ORDINE_START_DATE: 'glowup_ordine_start_date_v1',
   USER_NOTES: 'glowup_user_notes_v1',
   POSTURE_COMPARISON: 'glowup_posture_comparison_v1',
-  ROUTINE_PLANNER: 'glowup_routine_planner_v1'
+  ROUTINE_PLANNER: 'glowup_routine_planner_v1',
+  STEP_LAPS: 'glowup_step_laps_v1'
 };
 
 const APP_STATE_SECTION_ALIASES = [
@@ -113,7 +115,8 @@ const APP_STATE_SECTION_ALIASES = [
   'STREAK',
   'ORDINE_START_DATE',
   'USER_NOTES',
-  'ROUTINE_PLANNER'
+  'ROUTINE_PLANNER',
+  'STEP_LAPS'
 ] as const;
 
 const POSTURE_SLOT_KEYS = [
@@ -682,6 +685,47 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
         }
       : null;
 
+  const rawSl = raw.stepLaps && typeof raw.stepLaps === 'object' ? raw.stepLaps : {};
+  const defaultSlPresets = [
+    { id: 'preset_casa', name: 'Giro casa', steps: 50 },
+    { id: 'preset_villa', name: 'Giro villa', steps: 300 }
+  ];
+  const rawSlPresets = Array.isArray(rawSl.presets) ? rawSl.presets : defaultSlPresets;
+  const cleanSlPresets = rawSlPresets
+    .filter((p: any) => p && typeof p === 'object' && p.name)
+    .slice(0, 500)
+    .map((p: any, idx: number) =>
+      stripUndefinedDeep({
+        id: String(p.id || `preset_${idx}_${Date.now()}`).slice(0, 100),
+        name: String(p.name).slice(0, 80),
+        steps:
+          typeof p.steps === 'number' && !Number.isNaN(p.steps)
+            ? Math.max(1, Math.min(50000, Math.round(p.steps)))
+            : 50,
+        createdAtIso: typeof p.createdAtIso === 'string' ? p.createdAtIso.slice(0, 64) : undefined
+      })
+    );
+
+  const stepLaps: StepLapsState = {
+    targetSteps:
+      typeof rawSl.targetSteps === 'number' && !Number.isNaN(rawSl.targetSteps)
+        ? Math.max(100, Math.min(200000, Math.round(rawSl.targetSteps)))
+        : 10000,
+    stepsPerLap:
+      typeof rawSl.stepsPerLap === 'number' && !Number.isNaN(rawSl.stepsPerLap)
+        ? Math.max(1, Math.min(50000, Math.round(rawSl.stepsPerLap)))
+        : 50,
+    lapsDone:
+      typeof rawSl.lapsDone === 'number' && !Number.isNaN(rawSl.lapsDone)
+        ? Math.max(0, Math.min(50000, Math.round(rawSl.lapsDone)))
+        : 0,
+    activePresetId:
+      typeof rawSl.activePresetId === 'string' && rawSl.activePresetId
+        ? rawSl.activePresetId.slice(0, 120)
+        : null,
+    presets: cleanSlPresets
+  };
+
   return {
     workspaceId: SHARED_WORKSPACE_ID,
     schemaVersion: 1,
@@ -705,7 +749,8 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
       autoTimerEnabled:
         typeof rawRp.autoTimerEnabled === 'boolean' ? rawRp.autoTimerEnabled : true,
       activeTimer: cleanActiveTimer
-    }
+    },
+    stepLaps
   };
 }
 
@@ -755,6 +800,10 @@ function buildAppStateFieldsFromLocalStorage() {
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER),
     null
   );
+  const stepLaps = safeJsonParse<StepLapsState | null>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STEP_LAPS),
+    null
+  );
 
   return sanitizeAppStatePayload({
     deviceId: getOrCreateDeviceId(),
@@ -771,7 +820,8 @@ function buildAppStateFieldsFromLocalStorage() {
     mediaLinks,
     storeProducts,
     progressPhotos,
-    routinePlanner
+    routinePlanner,
+    stepLaps
   });
 }
 
@@ -804,6 +854,11 @@ function hasMeaningfulLocalAppData(): boolean {
     null
   );
   if (rp && (Object.keys(rp.earlyUnlocks || {}).length > 0 || rp.activeTimer)) return true;
+  const sl = safeJsonParse<StepLapsState | null>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STEP_LAPS),
+    null
+  );
+  if (sl && (sl.lapsDone > 0 || (Array.isArray(sl.presets) && sl.presets.length > 2))) return true;
   return false;
 }
 
@@ -898,6 +953,20 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
         window.localStorage.setItem(
           APP_DATA_STORAGE_KEYS.ROUTINE_PLANNER,
           JSON.stringify(normalizedRp)
+        );
+      }
+      if (data.stepLaps && typeof data.stepLaps === 'object') {
+        const sl = data.stepLaps;
+        const normalizedSl: StepLapsState = {
+          targetSteps: typeof sl.targetSteps === 'number' ? sl.targetSteps : 10000,
+          stepsPerLap: typeof sl.stepsPerLap === 'number' ? sl.stepsPerLap : 50,
+          lapsDone: typeof sl.lapsDone === 'number' ? sl.lapsDone : 0,
+          activePresetId: typeof sl.activePresetId === 'string' ? sl.activePresetId : null,
+          presets: Array.isArray(sl.presets) ? sl.presets : []
+        };
+        window.localStorage.setItem(
+          APP_DATA_STORAGE_KEYS.STEP_LAPS,
+          JSON.stringify(normalizedSl)
         );
       }
 
@@ -1101,6 +1170,9 @@ function mergeServerStateWithClientOps(
   }
   if (dirty.PROGRESS_PHOTOS && Array.isArray(incomingClientData.progressPhotos)) {
     merged.progressPhotos = incomingClientData.progressPhotos;
+  }
+  if (dirty.STEP_LAPS && incomingClientData.stepLaps) {
+    merged.stepLaps = incomingClientData.stepLaps;
   }
 
   merged.deviceId = incomingClientData.deviceId;

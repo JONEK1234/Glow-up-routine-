@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ChecklistItem, HabitHistoryMap } from '../../types';
+import { ChecklistItem, HabitHistoryMap, StepLapsState } from '../../types';
 import { storageHelper } from '../../utils/storage';
 import { notifyAppDataUpdated } from '../../utils/fullAppBackup';
 import {
@@ -13,6 +13,7 @@ import {
 import { ChecklistMonthlySection } from './ChecklistMonthlySection';
 import { ChecklistAnnualSection } from './ChecklistAnnualSection';
 import { ChecklistCuraSection } from './ChecklistCuraSection';
+import { StepLapsCalculatorModal } from './StepLapsCalculatorModal';
 import {
   CheckSquare,
   Plus,
@@ -75,6 +76,10 @@ export const DailyChecklistTab: React.FC = () => {
 
   const [newTitle, setNewTitle] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showStepLapsModal, setShowStepLapsModal] = useState(false);
+  const [stepLapsState, setStepLapsState] = useState<StepLapsState>(() =>
+    storageHelper.getStepLapsState()
+  );
 
   // Sync if backup restored externally
   useEffect(() => {
@@ -82,6 +87,7 @@ export const DailyChecklistTab: React.FC = () => {
       setItems(storageHelper.getChecklist().items);
       setHistory(storageHelper.getHabitHistory());
       setRoutineStartIso(storageHelper.getChecklistRoutineStartDate());
+      setStepLapsState(storageHelper.getStepLapsState());
     };
     window.addEventListener('glowup-data-restored', syncAll);
     window.addEventListener('storage', syncAll);
@@ -227,8 +233,27 @@ export const DailyChecklistTab: React.FC = () => {
   const circleOffset =
     circleCircumference - (circleCircumference * activeDayStats.percent) / 100;
 
+  const stepLapsAccumulated = stepLapsState.lapsDone * Math.max(1, stepLapsState.stepsPerLap);
+
   return (
     <div className="space-y-4 pb-24 pt-2 animate-in fade-in duration-200">
+      {/* Tasto occasionale "Calcolo giri passi" sopra la colonna di Cura */}
+      <div className="flex items-center justify-end">
+        <button
+          type="button"
+          onClick={() => setShowStepLapsModal(true)}
+          className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-[#15181E] hover:bg-white/10 border border-cyan-500/35 text-cyan-200 text-xs font-bold flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+        >
+          <Footprints className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span>Calcolo giri passi</span>
+          {stepLapsState.lapsDone > 0 && (
+            <span className="text-[11px] font-extrabold text-emerald-300 tabular-nums">
+              · {stepLapsAccumulated.toLocaleString('it-IT')}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* Top Workspace Segmented Bar (Oggi | Mensile | Annuale | Cura) */}
       <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#15181E] border border-white/10">
         <button
@@ -600,6 +625,12 @@ export const DailyChecklistTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <StepLapsCalculatorModal
+        isOpen={showStepLapsModal}
+        onClose={() => setShowStepLapsModal(false)}
+        onStateChange={setStepLapsState}
+      />
     </div>
   );
 };

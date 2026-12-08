@@ -238,3 +238,19 @@ export interface RoutinePlannerState {
   autoTimerEnabled: boolean;
   activeTimer: ActiveRoutineTimer | null;
 }
+
+export interface StepLapPreset {
+  id: string;
+  name: string;
+  steps: number;
+  createdAtIso?: string;
+}
+
+export interface StepLapsState {
+  targetSteps: number;
+  stepsPerLap: number;
+  lapsDone: number;
+  activePresetId: string | null;
+  presets: StepLapPreset[];
+}
+

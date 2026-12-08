@@ -113,6 +113,10 @@
           "type": "object",
           "description": "Synchronized weekly free-time activities, early step unlocks, and live timer preferences."
         },
+        "stepLaps": {
+          "type": "object",
+          "description": "Occasional step-lap calculator target, active lap count, and saved named lap presets."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -397,6 +401,9 @@
           "type": "array"
         },
         "routinePlanner": {
+          "type": "object"
+        },
+        "stepLaps": {
           "type": "object"
         },
         "createdAt": {

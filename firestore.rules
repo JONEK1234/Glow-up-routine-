@@ -89,6 +89,18 @@ service cloud.firestore {
         ));
     }
 
+    function isValidStepLaps(sl) {
+      return sl is map
+        && sl.keys().hasAll(['targetSteps', 'stepsPerLap', 'lapsDone', 'presets'])
+        && sl.keys().hasOnly(['targetSteps', 'stepsPerLap', 'lapsDone', 'activePresetId', 'presets'])
+        && sl.targetSteps is number && sl.targetSteps >= 100 && sl.targetSteps <= 200000
+        && sl.stepsPerLap is number && sl.stepsPerLap >= 1 && sl.stepsPerLap <= 50000
+        && sl.lapsDone is number && sl.lapsDone >= 0 && sl.lapsDone <= 50000
+        && (!('activePresetId' in sl) || sl.activePresetId == null || (sl.activePresetId is string && sl.activePresetId.size() <= 120))
+        && sl.presets is list && sl.presets.size() <= 500
+        && (sl.presets.size() == 0 || sl.presets[0] is map);
+    }
+
     // -------------------------------------------------------------------------
     // User Entity Validation Blueprints (/users/{userId})
     // -------------------------------------------------------------------------
@@ -116,7 +128,7 @@ service cloud.firestore {
           'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
           'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
           'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
-          'routinePlanner',
+          'routinePlanner', 'stepLaps',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
@@ -142,6 +154,7 @@ service cloud.firestore {
         && data.progressPhotos is list && data.progressPhotos.size() <= 100
         && (data.progressPhotos.size() == 0 || data.progressPhotos[0] is map)
         && (!('routinePlanner' in data) || isValidRoutinePlanner(data.routinePlanner))
+        && (!('stepLaps' in data) || isValidStepLaps(data.stepLaps))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -226,7 +239,7 @@ service cloud.firestore {
           'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
           'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
           'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
-          'routinePlanner',
+          'routinePlanner', 'stepLaps',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.workspaceId) && data.workspaceId == workspaceId
@@ -252,6 +265,7 @@ service cloud.firestore {
         && data.progressPhotos is list && data.progressPhotos.size() <= 100
         && (data.progressPhotos.size() == 0 || data.progressPhotos[0] is map)
         && (!('routinePlanner' in data) || isValidRoutinePlanner(data.routinePlanner))
+        && (!('stepLaps' in data) || isValidStepLaps(data.stepLaps))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -353,7 +367,7 @@ service cloud.firestore {
             'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
             'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
             'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
-            'routinePlanner',
+            'routinePlanner', 'stepLaps',
             'updatedAt'
           ]);
         allow delete: if false;
@@ -467,7 +481,7 @@ service cloud.firestore {
             'waterLog', 'checklistItems', 'habitHistory', 'medsHistory',
             'checklistRoutineStart', 'ryabStartDate', 'ordineStartDate',
             'streak', 'userNotes', 'mediaLinks', 'storeProducts', 'progressPhotos',
-            'routinePlanner',
+            'routinePlanner', 'stepLaps',
             'updatedAt'
           ]);
         allow delete: if false;
