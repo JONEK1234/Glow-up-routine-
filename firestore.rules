@@ -45,7 +45,7 @@ service cloud.firestore {
     }
 
     function isAllowedWorkspace(workspaceId) {
-      return isValidId(workspaceId) && workspaceId == 'glowup_vault_9f4k2m8p5q7w3x6z1c9v4b7n2m5r8t3y';
+      return workspaceId == 'glowup_vault_9f4k2m8p5q7w3x6z1c9v4b7n2m5r8t3y';
     }
 
     function hasWorkspace(workspaceId) {
@@ -91,12 +91,12 @@ service cloud.firestore {
 
     function isValidStepLaps(sl) {
       return sl is map
-        && sl.keys().hasAll(['targetSteps', 'stepsPerLap', 'lapsDone', 'presets'])
+        && sl.keys().hasAll(['targetSteps', 'stepsPerLap', 'lapsDone', 'activePresetId', 'presets'])
         && sl.keys().hasOnly(['targetSteps', 'stepsPerLap', 'lapsDone', 'activePresetId', 'presets'])
         && sl.targetSteps is number && sl.targetSteps >= 100 && sl.targetSteps <= 200000
         && sl.stepsPerLap is number && sl.stepsPerLap >= 1 && sl.stepsPerLap <= 50000
         && sl.lapsDone is number && sl.lapsDone >= 0 && sl.lapsDone <= 50000
-        && (!('activePresetId' in sl) || sl.activePresetId == null || (sl.activePresetId is string && sl.activePresetId.size() <= 120))
+        && sl.activePresetId is string && sl.activePresetId.size() <= 120
         && sl.presets is list && sl.presets.size() <= 500
         && (sl.presets.size() == 0 || sl.presets[0] is map);
     }
@@ -242,8 +242,8 @@ service cloud.firestore {
           'routinePlanner', 'stepLaps',
           'createdAt', 'updatedAt'
         ])
-        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
-        && data.schemaVersion is number && data.schemaVersion == 1
+        && data.workspaceId == workspaceId
+        && data.schemaVersion == 1
         && isShortId(data.deviceId)
         && data.updatedAtMs is number && data.updatedAtMs >= 0
         && isValidWaterLog(data.waterLog)
@@ -253,7 +253,6 @@ service cloud.firestore {
         && data.medsHistory is map && data.medsHistory.size() <= 3660
         && isIsoDate(data.checklistRoutineStart)
         && isIsoDate(data.ryabStartDate)
-        && data.ordineStartDate is string && data.ordineStartDate.size() <= 10
         && (data.ordineStartDate == '' || isIsoDate(data.ordineStartDate))
         && data.streak is number && data.streak >= 0 && data.streak <= 36500
         && data.userNotes is list && data.userNotes.size() <= 500

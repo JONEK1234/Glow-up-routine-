@@ -551,32 +551,36 @@ function normalizeChecklistPostureHabit(
   }));
 }
 
+function isPlainObject(val: unknown): val is Record<string, any> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
 function sanitizeAppStatePayload(raw: Record<string, any>) {
-  const waterRaw = raw.waterLog && typeof raw.waterLog === 'object' ? raw.waterLog : {};
+  const waterRaw = isPlainObject(raw.waterLog) ? raw.waterLog : {};
   const waterLog = {
     currentLiters:
-      typeof waterRaw.currentLiters === 'number' && !Number.isNaN(waterRaw.currentLiters)
+      typeof waterRaw.currentLiters === 'number' && Number.isFinite(waterRaw.currentLiters)
         ? Math.min(20, Math.max(0, waterRaw.currentLiters))
         : 0,
     targetLiters:
-      typeof waterRaw.targetLiters === 'number' && !Number.isNaN(waterRaw.targetLiters)
+      typeof waterRaw.targetLiters === 'number' && Number.isFinite(waterRaw.targetLiters)
         ? Math.min(20, Math.max(0.5, waterRaw.targetLiters))
         : 2.5,
     history: Array.isArray(waterRaw.history)
-      ? stripUndefinedDeep(waterRaw.history.filter((x: any) => x && typeof x === 'object').slice(0, 50))
+      ? stripUndefinedDeep(waterRaw.history.filter((x: any) => isPlainObject(x)).slice(0, 50))
       : []
   };
 
   const checklistItems = Array.isArray(raw.checklistItems)
     ? stripUndefinedDeep(
-        raw.checklistItems.filter((x: any) => x && typeof x === 'object' && x.id).slice(0, 120)
+        raw.checklistItems.filter((x: any) => isPlainObject(x) && x.id).slice(0, 120)
       )
     : [];
 
   const habitHistory: HabitHistoryMap = {};
-  if (raw.habitHistory && typeof raw.habitHistory === 'object') {
+  if (isPlainObject(raw.habitHistory)) {
     const entries = Object.entries(raw.habitHistory)
-      .filter(([k, v]) => isIsoDate(k) && v && typeof v === 'object')
+      .filter(([k, v]) => isIsoDate(k) && isPlainObject(v))
       .slice(-3650);
     for (const [dateKey, dayMap] of entries) {
       const cleanDay: Record<string, boolean> = {};
@@ -588,9 +592,9 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
   }
 
   const medsHistory: Record<string, Record<string, boolean | string>> = {};
-  if (raw.medsHistory && typeof raw.medsHistory === 'object') {
+  if (isPlainObject(raw.medsHistory)) {
     const entries = Object.entries(raw.medsHistory)
-      .filter(([k, v]) => isIsoDate(k) && v && typeof v === 'object')
+      .filter(([k, v]) => isIsoDate(k) && isPlainObject(v))
       .slice(-3650);
     for (const [dateKey, dayMap] of entries) {
       const cleanDay: Record<string, boolean | string> = {};
@@ -613,34 +617,34 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
 
   const streakNum =
     typeof raw.streak === 'number' ? raw.streak : parseInt(String(raw.streak ?? '1'), 10);
-  const streak = Number.isNaN(streakNum) ? 1 : Math.min(36500, Math.max(0, streakNum));
+  const streak = !Number.isFinite(streakNum) ? 1 : Math.min(36500, Math.max(0, Math.round(streakNum)));
 
   const userNotes = Array.isArray(raw.userNotes)
-    ? stripUndefinedDeep(raw.userNotes.filter((x: any) => x && typeof x === 'object').slice(0, 500))
+    ? stripUndefinedDeep(raw.userNotes.filter((x: any) => isPlainObject(x)).slice(0, 500))
     : [];
   const mediaLinks = Array.isArray(raw.mediaLinks)
-    ? stripUndefinedDeep(raw.mediaLinks.filter((x: any) => x && typeof x === 'object').slice(0, 200))
+    ? stripUndefinedDeep(raw.mediaLinks.filter((x: any) => isPlainObject(x)).slice(0, 200))
     : [];
   const storeProducts = Array.isArray(raw.storeProducts)
-    ? stripUndefinedDeep(raw.storeProducts.filter((x: any) => x && typeof x === 'object').slice(0, 100))
+    ? stripUndefinedDeep(raw.storeProducts.filter((x: any) => isPlainObject(x)).slice(0, 100))
     : [];
   const progressPhotos = Array.isArray(raw.progressPhotos)
     ? stripUndefinedDeep(
-        raw.progressPhotos.filter((x: any) => x && typeof x === 'object').slice(0, 100)
+        raw.progressPhotos.filter((x: any) => isPlainObject(x)).slice(0, 100)
       )
     : [];
 
-  const rawRp = raw.routinePlanner && typeof raw.routinePlanner === 'object' ? raw.routinePlanner : {};
+  const rawRp = isPlainObject(raw.routinePlanner) ? raw.routinePlanner : {};
   const sourceActivities = (
     Array.isArray(rawRp.activities) ? rawRp.activities : DEFAULT_FREE_TIME_ACTIVITIES
-  ).filter((a: any) => Boolean(a && typeof a === 'object'));
+  ).filter((a: any) => isPlainObject(a));
 
   const cleanActivities = sourceActivities.slice(0, 100).map((a: any) =>
     stripUndefinedDeep({
       id: String(a.id || `act_${Date.now()}`).slice(0, 100),
       title: String(a.title || 'Attività').slice(0, 140),
       durationMinutes:
-        typeof a.durationMinutes === 'number'
+        typeof a.durationMinutes === 'number' && Number.isFinite(a.durationMinutes)
           ? Math.max(1, Math.min(720, Math.round(a.durationMinutes)))
           : 30,
       dayFilter: a.dayFilter ?? 'all',
@@ -657,7 +661,7 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
   );
 
   const rawEarlyEntries =
-    rawRp.earlyUnlocks && typeof rawRp.earlyUnlocks === 'object'
+    isPlainObject(rawRp.earlyUnlocks)
       ? Object.entries(rawRp.earlyUnlocks)
           .filter(([k, v]) => isIsoDate(k) && typeof v === 'string')
           .sort(([a], [b]) => a.localeCompare(b))
@@ -666,7 +670,7 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
 
   const rawTimer = rawRp.activeTimer;
   const cleanActiveTimer =
-    rawTimer && typeof rawTimer === 'object' && rawTimer.id
+    isPlainObject(rawTimer) && rawTimer.id
       ? {
           id: String(rawTimer.id).slice(0, 120),
           label: String(rawTimer.label || 'Timer').slice(0, 200),
@@ -677,29 +681,55 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
               ? rawTimer.sourceType
               : ('activity' as const),
           sourceId: String(rawTimer.sourceId || rawTimer.id).slice(0, 120),
-          durationSec: Math.max(1, Math.min(86400, Math.round(rawTimer.durationSec || 60))),
-          remainingSec: Math.max(0, Math.min(86400, Math.round(rawTimer.remainingSec || 0))),
+          durationSec: Math.max(
+            1,
+            Math.min(
+              86400,
+              Math.round(
+                typeof rawTimer.durationSec === 'number' && Number.isFinite(rawTimer.durationSec)
+                  ? rawTimer.durationSec
+                  : 60
+              )
+            )
+          ),
+          remainingSec: Math.max(
+            0,
+            Math.min(
+              86400,
+              Math.round(
+                typeof rawTimer.remainingSec === 'number' && Number.isFinite(rawTimer.remainingSec)
+                  ? rawTimer.remainingSec
+                  : 0
+              )
+            )
+          ),
           isRunning: Boolean(rawTimer.isRunning),
-          startedAtMs: typeof rawTimer.startedAtMs === 'number' ? rawTimer.startedAtMs : null,
-          endAtMs: typeof rawTimer.endAtMs === 'number' ? rawTimer.endAtMs : null
+          startedAtMs:
+            typeof rawTimer.startedAtMs === 'number' && Number.isFinite(rawTimer.startedAtMs)
+              ? rawTimer.startedAtMs
+              : null,
+          endAtMs:
+            typeof rawTimer.endAtMs === 'number' && Number.isFinite(rawTimer.endAtMs)
+              ? rawTimer.endAtMs
+              : null
         }
       : null;
 
-  const rawSl = raw.stepLaps && typeof raw.stepLaps === 'object' ? raw.stepLaps : {};
+  const rawSl = isPlainObject(raw.stepLaps) ? raw.stepLaps : {};
   const defaultSlPresets = [
     { id: 'preset_casa', name: 'Giro casa', steps: 50 },
     { id: 'preset_villa', name: 'Giro villa', steps: 300 }
   ];
   const rawSlPresets = Array.isArray(rawSl.presets) ? rawSl.presets : defaultSlPresets;
   const cleanSlPresets = rawSlPresets
-    .filter((p: any) => p && typeof p === 'object' && p.name)
+    .filter((p: any) => isPlainObject(p) && p.name)
     .slice(0, 500)
     .map((p: any, idx: number) =>
       stripUndefinedDeep({
         id: String(p.id || `preset_${idx}_${Date.now()}`).slice(0, 100),
         name: String(p.name).slice(0, 80),
         steps:
-          typeof p.steps === 'number' && !Number.isNaN(p.steps)
+          typeof p.steps === 'number' && Number.isFinite(p.steps)
             ? Math.max(1, Math.min(50000, Math.round(p.steps)))
             : 50,
         createdAtIso: typeof p.createdAtIso === 'string' ? p.createdAtIso.slice(0, 64) : undefined
@@ -708,21 +738,21 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
 
   const stepLaps: StepLapsState = {
     targetSteps:
-      typeof rawSl.targetSteps === 'number' && !Number.isNaN(rawSl.targetSteps)
+      typeof rawSl.targetSteps === 'number' && Number.isFinite(rawSl.targetSteps)
         ? Math.max(100, Math.min(200000, Math.round(rawSl.targetSteps)))
         : 10000,
     stepsPerLap:
-      typeof rawSl.stepsPerLap === 'number' && !Number.isNaN(rawSl.stepsPerLap)
+      typeof rawSl.stepsPerLap === 'number' && Number.isFinite(rawSl.stepsPerLap)
         ? Math.max(1, Math.min(50000, Math.round(rawSl.stepsPerLap)))
         : 50,
     lapsDone:
-      typeof rawSl.lapsDone === 'number' && !Number.isNaN(rawSl.lapsDone)
+      typeof rawSl.lapsDone === 'number' && Number.isFinite(rawSl.lapsDone)
         ? Math.max(0, Math.min(50000, Math.round(rawSl.lapsDone)))
         : 0,
     activePresetId:
       typeof rawSl.activePresetId === 'string' && rawSl.activePresetId
         ? rawSl.activePresetId.slice(0, 120)
-        : null,
+        : '',
     presets: cleanSlPresets
   };
 
@@ -730,7 +760,10 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
     workspaceId: SHARED_WORKSPACE_ID,
     schemaVersion: 1,
     deviceId: sanitizeShortId(String(raw.deviceId || getOrCreateDeviceId())),
-    updatedAtMs: typeof raw.updatedAtMs === 'number' ? raw.updatedAtMs : Date.now(),
+    updatedAtMs:
+      typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs) && raw.updatedAtMs >= 0
+        ? raw.updatedAtMs
+        : Date.now(),
     waterLog,
     checklistItems,
     habitHistory,
@@ -961,7 +994,8 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
           targetSteps: typeof sl.targetSteps === 'number' ? sl.targetSteps : 10000,
           stepsPerLap: typeof sl.stepsPerLap === 'number' ? sl.stepsPerLap : 50,
           lapsDone: typeof sl.lapsDone === 'number' ? sl.lapsDone : 0,
-          activePresetId: typeof sl.activePresetId === 'string' ? sl.activePresetId : null,
+          activePresetId:
+            typeof sl.activePresetId === 'string' && sl.activePresetId ? sl.activePresetId : null,
           presets: Array.isArray(sl.presets) ? sl.presets : []
         };
         window.localStorage.setItem(

@@ -111,7 +111,7 @@ const WEEK_DAYS: RoutineDay[] = [
 ];
 
 export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> = ({ onBack, initialTab }) => {
-  type ShampooTab = 'tutte' | 'tabella' | 'notti' | 'polverina' | 'refresh';
+  type ShampooTab = 'tutte' | 'tabella' | 'notti' | 'polverina' | 'refresh' | 'giorni_reset';
   const [activeTab, setActiveTab] = useState<ShampooTab>((initialTab as ShampooTab) || 'tutte');
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const noteContentRef = useRef<HTMLDivElement>(null);
@@ -229,6 +229,18 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
           >
             <RefreshCw className="w-3.5 h-3.5" />
             4. Refresh & Scienza
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelectTab('giorni_reset')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'giorni_reset'
+                ? 'bg-sky-400 text-black shadow-md shadow-sky-400/30 font-extrabold'
+                : 'bg-sky-500/15 text-sky-300 hover:text-white border border-sky-500/35'
+            }`}
+          >
+            <Wind className="w-3.5 h-3.5" />
+            5. Giorni di Reset
           </button>
         </div>
       </div>
@@ -740,6 +752,163 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
                   </ul>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================= */}
+      {/* SEZIONE 5: GIORNI DI RESET (MICRO-RESET MATTINA SENZA CERA)   */}
+      {/* ============================================================= */}
+      {(activeTab === 'tutte' || activeTab === 'giorni_reset') && (
+        <div className="space-y-4 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between pl-1 border-b border-white/10 pb-2">
+            <div className="flex items-center space-x-2">
+              <span className="p-1.5 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                <Wind className="w-4 h-4 text-sky-400" />
+              </span>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                  Parte 5 • Guida Precisa Mattina
+                </span>
+                <h2 className="text-base sm:text-lg font-black text-white">
+                  Giorni di Reset: Come Riattivarti al Mattino (2 Minuti)
+                </h2>
+              </div>
+            </div>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              Micro-Reset
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-5 rounded-3xl bg-black/80 border border-sky-500/35 space-y-4 shadow-[0_0_25px_rgba(56,189,248,0.14)] text-xs text-gray-200 leading-relaxed">
+            {/* Come riattivarti ora */}
+            <div className="space-y-2.5">
+              <h3 className="text-xs sm:text-sm font-black text-sky-300 uppercase tracking-wider pl-1">
+                Come riattivarti ora (visto che ieri non hai messo cera)
+              </h3>
+
+              <div className="space-y-2">
+                <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center text-[11px] font-black shrink-0">
+                      1
+                    </span>
+                    <strong className="text-white">Smuovi a secco le radici (30 secondi):</strong>
+                  </div>
+                  <ul className="list-disc pl-8 space-y-1 text-[11px] text-gray-300">
+                    <li>
+                      Infila i polpastrelli sopra e ai lati (anche dietro la corona) e dai qualche scrollata leggera verso l&apos;alto/fuori per staccare le radici dalla piega del sonno.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center text-[11px] font-black shrink-0">
+                      2
+                    </span>
+                    <strong className="text-white">Mani appena umide per sistemare le ciocche (30–40 secondi):</strong>
+                  </div>
+                  <ul className="list-disc pl-8 space-y-1 text-[11px] text-gray-300">
+                    <li>
+                      Bagni appena le mani e le scuoti/tamponi quasi a secco (devono essere solo umide, non bagnate).
+                    </li>
+                    <li>
+                      Passale a rastrello portando leggermente in avanti e sistemando le ciocche davanti così non restano chiuse o schiacciate in un punto solo.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-[11px] font-black shrink-0">
+                      3
+                    </span>
+                    <strong className="text-white">Colpo leggero di diffusore (30–60 secondi, opzionale ma utile):</strong>
+                  </div>
+                  <ul className="list-disc pl-8 space-y-1 text-[11px] text-gray-300">
+                    <li>
+                      Se vedi che restano ancora schiacciate o troppo basse, dai qualche secondo di diffusore appoggiato leggero con piccoli movimenti circolari sopra/lati e più distante/equilibrato davanti, fermandoti subito appena l&apos;umidità del ritocco è andata via.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center text-[11px] font-black shrink-0">
+                      4
+                    </span>
+                    <strong className="text-white">Cera (solo se vuoi più tenuta o volume extra):</strong>
+                  </div>
+                  <ul className="list-disc pl-8 space-y-1 text-[11px] text-gray-300">
+                    <li>
+                      Dato che ieri non hai messo nulla, oggi è proprio il giorno in cui puoi mettere una micro-punta di cera ben scaldata tra i palmi, passata leggera sulle ciocche per tenerle ordinate e dare quel filo di volume in più senza appesantire.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            {/* Cosa NON fare stamattina */}
+            <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-500/40 space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                <h3 className="text-xs sm:text-sm font-black text-rose-300 uppercase tracking-wider">
+                  Cosa NON fare stamattina
+                </h3>
+              </div>
+              <ul className="list-disc pl-5 space-y-1.5 text-[11px] text-gray-200">
+                <li>
+                  Non bagnare i capelli sotto il rubinetto o con lo spruzzino pesante: ripartiresti con i legami idrogeno da zero e rischieresti di far gonfiare o scombinare la frangia.
+                </li>
+                <li>
+                  Non usare il phon senza diffusore: ti apre le ciocche e fa svolazzare i capellini.
+                </li>
+              </ul>
+            </div>
+
+            {/* Verifica allo specchio & Temperatura */}
+            <div className="p-4 rounded-2xl bg-amber-950/25 border border-amber-500/35 space-y-3">
+              <p className="text-gray-200">
+                Fai prima il passaggio radici a secco + mani appena umide e guarda allo specchio come reagisce: se già così ti piace, fermati lì o chiudi con una micro-punta di cera. Per il reset veloce della mattina (con le mani appena umide), usa aria tiepida o fredda — meglio tiepida/moderata, mai bollente.
+              </p>
+
+              <div className="space-y-2">
+                <strong className="text-amber-300 block uppercase tracking-wider text-[11px]">
+                  Ecco perché cambia così tanto in base alla temperatura:
+                </strong>
+                <ul className="space-y-1.5 list-disc pl-5 text-[11px] text-gray-200">
+                  <li>
+                    <strong className="text-emerald-300">Aria tiepida / moderata (la scelta migliore per il reset):</strong> scalda appena quel velo d&apos;umidità e i legami idrogeno quel tanto che basta per ridare forma e movimento alle ciocche senza &quot;cuocere&quot; il capello né far esplodere il crespo.
+                  </li>
+                  <li>
+                    <strong className="text-cyan-300">Aria fredda:</strong> ottima alla fine (o se vuoi fissare senza aggiungere altro calore), ma da sola su un capello leggermente umido asciuga più lentamente e modella meno la curva dell&apos;onda.
+                  </li>
+                  <li>
+                    <strong className="text-rose-300">Aria bollente / troppo calda:</strong> da evitare al mattino; disidrata il fusto, alza le squame, aumenta il crespo e fa sparare o arricciare a caso le ciocche davanti.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="p-3 rounded-xl bg-black/60 border border-amber-400/35 text-[11px] text-amber-100">
+                <strong className="text-amber-300">Regola pratica:</strong> parti tiepido per 20–30 secondi giusto per ridare corpo e ordine alle ciocche, e se il phon ha il tasto aria fredda, chiudi con 2–3 secondi di aria fresca per fermare la forma.
+              </div>
+            </div>
+
+            {/* Cosa ti conviene fare davvero il mercoledì mattina */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-cyan-950/30 to-black/70 border border-emerald-400/45 space-y-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <h3 className="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
+                  Cosa ti conviene fare davvero il mercoledì mattina
+                </h3>
+              </div>
+              <ul className="list-disc pl-5 space-y-1 text-[11px] text-gray-100">
+                <li>
+                  <strong>Se reggono decentemente (90% delle volte):</strong> Fai solo il micro-reset rapido (mani appena umide + 20-30 secondi di diffusore tiepido), senza lavarli e senza balsamo. Tanto la sera stessa li lavi.
+                </li>
+              </ul>
             </div>
           </div>
         </div>

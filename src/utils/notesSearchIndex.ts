@@ -320,6 +320,15 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     subTitle: 'Considerazioni Finali, Ciclo Lun/Mer/Ven Sera & Aria Tiepida Reset Mattutino',
     text: 'Refresh mattutino senza shampoo cosa succede durante la notte sudore cuscino legami a idrogeno cheratina bagnare capelli acqua micro-goccia balsamo cuticole film idrolipidico Lun Mer Ven sera post palestra 48 ore zero cera sera Mar Gio Sab 20 secondi Mer Ven Dom 10 secondi aria tiepida moderata diffusore aria bollente crespo aria fredda 2 3 secondi barbiere scalare.'
   },
+  {
+    id: 'shampoo_giorni_reset',
+    viewId: 'shampoo_texture',
+    sectionTitle: 'Giorni di shampoo e giorni texture',
+    sectionBadgeColor: 'cyan',
+    subTabId: 'giorni_reset',
+    subTitle: '5. Giorni di Reset (Micro-Reset Mattina senza Cera)',
+    text: 'Giorni di reset come riattivarti ora smuovi a secco radici polpastrelli corona 30 secondi mani appena umide rastrello 30 40 secondi colpo leggero diffusore 30 60 secondi micro-punta cera scaldata palmi cosa non fare stamattina non bagnare sotto rubinetto spruzzino pesante legami idrogeno non usare phon senza diffusore aria tiepida moderata aria fredda 2 3 secondi aria bollente squame crespo 20 30 secondi regola pratica mercoledì mattina micro-reset rapido senza lavarli senza balsamo la sera stessa li lavi.'
+  },
 
   // =========================================================================
   // 6. CAPELLI TEXTURE FORMA PIEGA LISCIA

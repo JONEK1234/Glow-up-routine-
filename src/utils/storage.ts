@@ -542,8 +542,10 @@ export const storageHelper = {
               ? Math.max(0, Math.min(50000, Math.round(parsed.lapsDone)))
               : 0,
           activePresetId:
-            typeof parsed.activePresetId === 'string' ? parsed.activePresetId : null,
-          presets: presets.length > 0 ? presets : DEFAULT_STEP_LAP_PRESETS
+            typeof parsed.activePresetId === 'string' && parsed.activePresetId
+              ? parsed.activePresetId
+              : null,
+          presets: Array.isArray(parsed.presets) ? presets : DEFAULT_STEP_LAP_PRESETS
         };
       }
     } catch (e) {}
