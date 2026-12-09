@@ -233,7 +233,9 @@ export const DailyChecklistTab: React.FC = () => {
   const circleOffset =
     circleCircumference - (circleCircumference * activeDayStats.percent) / 100;
 
-  const stepLapsAccumulated = stepLapsState.lapsDone * Math.max(1, stepLapsState.stepsPerLap);
+  const stepLapsAccumulated =
+    stepLapsState.lapsDone * Math.max(1, stepLapsState.stepsPerLap) +
+    Math.max(0, stepLapsState.extraSteps ?? 0);
 
   return (
     <div className="space-y-4 pb-24 pt-2 animate-in fade-in duration-200">
@@ -246,7 +248,7 @@ export const DailyChecklistTab: React.FC = () => {
         >
           <Footprints className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <span>Calcolo giri passi</span>
-          {stepLapsState.lapsDone > 0 && (
+          {stepLapsAccumulated > 0 && (
             <span className="text-[11px] font-extrabold text-emerald-300 tabular-nums">
               · {stepLapsAccumulated.toLocaleString('it-IT')}
             </span>

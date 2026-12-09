@@ -243,6 +243,7 @@ export interface StepLapPreset {
   id: string;
   name: string;
   steps: number;
+  secondsPerLap?: number;
   createdAtIso?: string;
 }
 
@@ -250,6 +251,9 @@ export interface StepLapsState {
   targetSteps: number;
   stepsPerLap: number;
   lapsDone: number;
+  extraSteps?: number;
+  blockSteps?: number;
+  secondsPerLap?: number;
   activePresetId: string | null;
   presets: StepLapPreset[];
 }

@@ -24,7 +24,7 @@ const STORAGE_KEYS = {
 
 export const DEFAULT_STEP_LAP_PRESETS: StepLapPreset[] = [
   { id: 'preset_casa', name: 'Giro casa', steps: 50 },
-  { id: 'preset_villa', name: 'Giro villa', steps: 300 }
+  { id: 'preset_villa', name: 'Giro villa', steps: 300, secondsPerLap: 360 }
 ];
 
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
@@ -510,6 +510,9 @@ export const storageHelper = {
       targetSteps: 10000,
       stepsPerLap: 50,
       lapsDone: 0,
+      extraSteps: 0,
+      blockSteps: 20,
+      secondsPerLap: 0,
       activePresetId: 'preset_casa',
       presets: DEFAULT_STEP_LAP_PRESETS
     };
@@ -525,6 +528,10 @@ export const storageHelper = {
                 id: String(p.id).slice(0, 100),
                 name: String(p.name).slice(0, 80),
                 steps: Math.max(1, Math.min(50000, Math.round(p.steps))),
+                secondsPerLap:
+                  typeof p.secondsPerLap === 'number' && !Number.isNaN(p.secondsPerLap) && p.secondsPerLap > 0
+                    ? Math.max(0, Math.min(86400, Math.round(p.secondsPerLap)))
+                    : undefined,
                 createdAtIso: typeof p.createdAtIso === 'string' ? p.createdAtIso : undefined
               }))
           : DEFAULT_STEP_LAP_PRESETS;
@@ -540,6 +547,18 @@ export const storageHelper = {
           lapsDone:
             typeof parsed.lapsDone === 'number' && !Number.isNaN(parsed.lapsDone)
               ? Math.max(0, Math.min(50000, Math.round(parsed.lapsDone)))
+              : 0,
+          extraSteps:
+            typeof parsed.extraSteps === 'number' && !Number.isNaN(parsed.extraSteps)
+              ? Math.max(0, Math.min(200000, Math.round(parsed.extraSteps)))
+              : 0,
+          blockSteps:
+            typeof parsed.blockSteps === 'number' && !Number.isNaN(parsed.blockSteps)
+              ? Math.max(1, Math.min(50000, Math.round(parsed.blockSteps)))
+              : 20,
+          secondsPerLap:
+            typeof parsed.secondsPerLap === 'number' && !Number.isNaN(parsed.secondsPerLap)
+              ? Math.max(0, Math.min(86400, Math.round(parsed.secondsPerLap)))
               : 0,
           activePresetId:
             typeof parsed.activePresetId === 'string' && parsed.activePresetId

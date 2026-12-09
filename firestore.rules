@@ -92,10 +92,13 @@ service cloud.firestore {
     function isValidStepLaps(sl) {
       return sl is map
         && sl.keys().hasAll(['targetSteps', 'stepsPerLap', 'lapsDone', 'activePresetId', 'presets'])
-        && sl.keys().hasOnly(['targetSteps', 'stepsPerLap', 'lapsDone', 'activePresetId', 'presets'])
+        && sl.keys().hasOnly(['targetSteps', 'stepsPerLap', 'lapsDone', 'extraSteps', 'blockSteps', 'secondsPerLap', 'activePresetId', 'presets'])
         && sl.targetSteps is number && sl.targetSteps >= 100 && sl.targetSteps <= 200000
         && sl.stepsPerLap is number && sl.stepsPerLap >= 1 && sl.stepsPerLap <= 50000
         && sl.lapsDone is number && sl.lapsDone >= 0 && sl.lapsDone <= 50000
+        && (!('extraSteps' in sl) || (sl.extraSteps is number && sl.extraSteps >= 0 && sl.extraSteps <= 200000))
+        && (!('blockSteps' in sl) || (sl.blockSteps is number && sl.blockSteps >= 1 && sl.blockSteps <= 50000))
+        && (!('secondsPerLap' in sl) || (sl.secondsPerLap is number && sl.secondsPerLap >= 0 && sl.secondsPerLap <= 86400))
         && sl.activePresetId is string && sl.activePresetId.size() <= 120
         && sl.presets is list && sl.presets.size() <= 500
         && (sl.presets.size() == 0 || sl.presets[0] is map);

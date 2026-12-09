@@ -115,7 +115,7 @@
         },
         "stepLaps": {
           "type": "object",
-          "description": "Occasional step-lap calculator target, active lap count, and saved named lap presets."
+          "description": "Occasional step-lap calculator target, block counter, lap duration in seconds, active lap count, and saved named lap presets."
         },
         "createdAt": {
           "type": "string",
@@ -404,7 +404,8 @@
           "type": "object"
         },
         "stepLaps": {
-          "type": "object"
+          "type": "object",
+          "description": "Occasional step-lap calculator target, block counter, lap duration in seconds, active lap count, and saved named lap presets."
         },
         "createdAt": {
           "type": "string",

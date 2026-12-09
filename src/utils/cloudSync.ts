@@ -718,7 +718,7 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
   const rawSl = isPlainObject(raw.stepLaps) ? raw.stepLaps : {};
   const defaultSlPresets = [
     { id: 'preset_casa', name: 'Giro casa', steps: 50 },
-    { id: 'preset_villa', name: 'Giro villa', steps: 300 }
+    { id: 'preset_villa', name: 'Giro villa', steps: 300, secondsPerLap: 360 }
   ];
   const rawSlPresets = Array.isArray(rawSl.presets) ? rawSl.presets : defaultSlPresets;
   const cleanSlPresets = rawSlPresets
@@ -732,6 +732,10 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
           typeof p.steps === 'number' && Number.isFinite(p.steps)
             ? Math.max(1, Math.min(50000, Math.round(p.steps)))
             : 50,
+        secondsPerLap:
+          typeof p.secondsPerLap === 'number' && Number.isFinite(p.secondsPerLap) && p.secondsPerLap > 0
+            ? Math.max(0, Math.min(86400, Math.round(p.secondsPerLap)))
+            : undefined,
         createdAtIso: typeof p.createdAtIso === 'string' ? p.createdAtIso.slice(0, 64) : undefined
       })
     );
@@ -748,6 +752,18 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
     lapsDone:
       typeof rawSl.lapsDone === 'number' && Number.isFinite(rawSl.lapsDone)
         ? Math.max(0, Math.min(50000, Math.round(rawSl.lapsDone)))
+        : 0,
+    extraSteps:
+      typeof rawSl.extraSteps === 'number' && Number.isFinite(rawSl.extraSteps)
+        ? Math.max(0, Math.min(200000, Math.round(rawSl.extraSteps)))
+        : 0,
+    blockSteps:
+      typeof rawSl.blockSteps === 'number' && Number.isFinite(rawSl.blockSteps)
+        ? Math.max(1, Math.min(50000, Math.round(rawSl.blockSteps)))
+        : 20,
+    secondsPerLap:
+      typeof rawSl.secondsPerLap === 'number' && Number.isFinite(rawSl.secondsPerLap)
+        ? Math.max(0, Math.min(86400, Math.round(rawSl.secondsPerLap)))
         : 0,
     activePresetId:
       typeof rawSl.activePresetId === 'string' && rawSl.activePresetId
@@ -891,7 +907,7 @@ function hasMeaningfulLocalAppData(): boolean {
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STEP_LAPS),
     null
   );
-  if (sl && (sl.lapsDone > 0 || (Array.isArray(sl.presets) && sl.presets.length > 2))) return true;
+  if (sl && (sl.lapsDone > 0 || (sl.extraSteps ?? 0) > 0 || (sl.secondsPerLap ?? 0) > 0 || (Array.isArray(sl.presets) && sl.presets.length > 2))) return true;
   return false;
 }
 
@@ -994,6 +1010,9 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
           targetSteps: typeof sl.targetSteps === 'number' ? sl.targetSteps : 10000,
           stepsPerLap: typeof sl.stepsPerLap === 'number' ? sl.stepsPerLap : 50,
           lapsDone: typeof sl.lapsDone === 'number' ? sl.lapsDone : 0,
+          extraSteps: typeof sl.extraSteps === 'number' ? sl.extraSteps : 0,
+          blockSteps: typeof sl.blockSteps === 'number' ? sl.blockSteps : 20,
+          secondsPerLap: typeof sl.secondsPerLap === 'number' ? sl.secondsPerLap : 0,
           activePresetId:
             typeof sl.activePresetId === 'string' && sl.activePresetId ? sl.activePresetId : null,
           presets: Array.isArray(sl.presets) ? sl.presets : []
