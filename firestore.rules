@@ -77,15 +77,13 @@ service cloud.firestore {
           rp.activeTimer is map
           && rp.activeTimer.keys().hasAll(['id', 'label', 'sourceType', 'sourceId', 'durationSec', 'remainingSec', 'isRunning'])
           && rp.activeTimer.keys().hasOnly(['id', 'label', 'sourceType', 'sourceId', 'durationSec', 'remainingSec', 'isRunning', 'startedAtMs', 'endAtMs'])
-          && rp.activeTimer.id is string && rp.activeTimer.id.size() <= 120
-          && rp.activeTimer.label is string && rp.activeTimer.label.size() <= 200
+          && rp.activeTimer.id is string
+          && rp.activeTimer.label is string
           && rp.activeTimer.sourceType in ['block', 'activity', 'auto_free']
-          && rp.activeTimer.sourceId is string && rp.activeTimer.sourceId.size() <= 120
-          && rp.activeTimer.durationSec is number && rp.activeTimer.durationSec >= 1 && rp.activeTimer.durationSec <= 86400
-          && rp.activeTimer.remainingSec is number && rp.activeTimer.remainingSec >= 0 && rp.activeTimer.remainingSec <= 86400
+          && rp.activeTimer.sourceId is string
+          && rp.activeTimer.durationSec is number && rp.activeTimer.durationSec >= 1
+          && rp.activeTimer.remainingSec is number && rp.activeTimer.remainingSec >= 0
           && rp.activeTimer.isRunning is bool
-          && (!('startedAtMs' in rp.activeTimer) || rp.activeTimer.startedAtMs == null || rp.activeTimer.startedAtMs is number)
-          && (!('endAtMs' in rp.activeTimer) || rp.activeTimer.endAtMs == null || rp.activeTimer.endAtMs is number)
         ));
     }
 
@@ -93,12 +91,12 @@ service cloud.firestore {
       return sl is map
         && sl.keys().hasAll(['targetSteps', 'stepsPerLap', 'lapsDone', 'activePresetId', 'presets'])
         && sl.keys().hasOnly(['targetSteps', 'stepsPerLap', 'lapsDone', 'extraSteps', 'blockSteps', 'secondsPerLap', 'activePresetId', 'presets'])
-        && sl.targetSteps is number && sl.targetSteps >= 100 && sl.targetSteps <= 200000
-        && sl.stepsPerLap is number && sl.stepsPerLap >= 1 && sl.stepsPerLap <= 50000
-        && sl.lapsDone is number && sl.lapsDone >= 0 && sl.lapsDone <= 50000
-        && (!('extraSteps' in sl) || (sl.extraSteps is number && sl.extraSteps >= 0 && sl.extraSteps <= 200000))
-        && (!('blockSteps' in sl) || (sl.blockSteps is number && sl.blockSteps >= 1 && sl.blockSteps <= 50000))
-        && (!('secondsPerLap' in sl) || (sl.secondsPerLap is number && sl.secondsPerLap >= 0 && sl.secondsPerLap <= 86400))
+        && sl.targetSteps is number && sl.targetSteps >= 100
+        && sl.stepsPerLap is number && sl.stepsPerLap >= 1
+        && sl.lapsDone is number && sl.lapsDone >= 0
+        && (!('extraSteps' in sl) || sl.extraSteps is number)
+        && (!('blockSteps' in sl) || sl.blockSteps is number)
+        && (!('secondsPerLap' in sl) || sl.secondsPerLap is number)
         && sl.activePresetId is string && sl.activePresetId.size() <= 120
         && sl.presets is list && sl.presets.size() <= 500
         && (sl.presets.size() == 0 || sl.presets[0] is map);
@@ -247,16 +245,16 @@ service cloud.firestore {
         ])
         && data.workspaceId == workspaceId
         && data.schemaVersion == 1
-        && isShortId(data.deviceId)
+        && data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 64
         && data.updatedAtMs is number && data.updatedAtMs >= 0
         && isValidWaterLog(data.waterLog)
         && data.checklistItems is list && data.checklistItems.size() <= 120
         && (data.checklistItems.size() == 0 || data.checklistItems[0] is map)
         && data.habitHistory is map && data.habitHistory.size() <= 3660
         && data.medsHistory is map && data.medsHistory.size() <= 3660
-        && isIsoDate(data.checklistRoutineStart)
-        && isIsoDate(data.ryabStartDate)
-        && (data.ordineStartDate == '' || isIsoDate(data.ordineStartDate))
+        && data.checklistRoutineStart is string && data.checklistRoutineStart.size() == 10
+        && data.ryabStartDate is string && data.ryabStartDate.size() == 10
+        && data.ordineStartDate is string && data.ordineStartDate.size() <= 10
         && data.streak is number && data.streak >= 0 && data.streak <= 36500
         && data.userNotes is list && data.userNotes.size() <= 500
         && (data.userNotes.size() == 0 || data.userNotes[0] is map)
@@ -461,21 +459,18 @@ service cloud.firestore {
       allow delete: if false;
 
       match /appState/{stateId} {
-        allow get: if isAllowedWorkspace(workspaceId) && isValidId(stateId) && stateId == 'main';
+        allow get: if isAllowedWorkspace(workspaceId) && stateId == 'main';
         allow list: if false;
         allow create: if isAllowedWorkspace(workspaceId)
-          && isValidId(stateId)
           && stateId == 'main'
           && isValidWorkspaceAppState(incoming(), workspaceId)
           && hasWorkspace(workspaceId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
         allow update: if isAllowedWorkspace(workspaceId)
-          && isValidId(stateId)
           && stateId == 'main'
           && isValidWorkspaceAppState(incoming(), workspaceId)
           && hasWorkspace(workspaceId)
-          && incoming().workspaceId == existing().workspaceId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
