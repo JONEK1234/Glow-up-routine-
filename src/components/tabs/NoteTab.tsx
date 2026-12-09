@@ -3331,7 +3331,7 @@ export const NoteTab: React.FC = () => {
               </h2>
 
               <p className="text-xs text-gray-300 leading-relaxed font-medium line-clamp-3">
-                Tabella ciclo continuo con lavaggi mattina e sera (scuola e palestra), notti critiche, guida polverina, scienza refresh e procedura precisa per i Giorni di Reset mattutini (radici a secco, mani umide, diffusore tiepido e mercoledì mattina).
+                Tabella ciclo continuo con lavaggi mattina e sera (scuola e palestra), notti critiche, guida polverina, scienza refresh, Giorni di Reset mattutini (regola generale cera, diffusore tiepido) e sciacquata veloce di emergenza pre-casco.
               </p>
             </div>
 

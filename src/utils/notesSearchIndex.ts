@@ -326,8 +326,8 @@ export const NOTES_SEARCH_INDEX: NoteSearchEntry[] = [
     sectionTitle: 'Giorni di shampoo e giorni texture',
     sectionBadgeColor: 'cyan',
     subTabId: 'giorni_reset',
-    subTitle: '5. Giorni di Reset (Micro-Reset Mattina senza Cera)',
-    text: 'Giorni di reset come riattivarti ora smuovi a secco radici polpastrelli corona 30 secondi mani appena umide rastrello 30 40 secondi colpo leggero diffusore 30 60 secondi micro-punta cera scaldata palmi cosa non fare stamattina non bagnare sotto rubinetto spruzzino pesante legami idrogeno non usare phon senza diffusore aria tiepida moderata aria fredda 2 3 secondi aria bollente squame crespo 20 30 secondi regola pratica mercoledì mattina micro-reset rapido senza lavarli senza balsamo la sera stessa li lavi.'
+    subTitle: '5. Giorni di Reset & Sciacquata Veloce (Emergenza Forma)',
+    text: 'Giorni di reset come riattivarti al mattino generale smuovi a secco radici polpastrelli corona 30 secondi mani appena umide rastrello diffusore micro-punta cera se giorno prima non messa cosa non fare al mattino sciacquata veloce al mattino emergenza forma quando usarla procedura rapida acqua tiepida senza shampoo senza balsamo casco 100% asciutto temperatura tiepida moderata niente aria bollente cuticole doppia asciugatura aria fredda movimento distanza stop appena asciutto.'
   },
 
   // =========================================================================

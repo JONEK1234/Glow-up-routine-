@@ -758,7 +758,7 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
       )}
 
       {/* ============================================================= */}
-      {/* SEZIONE 5: GIORNI DI RESET (MICRO-RESET MATTINA SENZA CERA)   */}
+      {/* SEZIONE 5: GIORNI DI RESET + SCIACQUATA VELOCE (EMERGENZA)   */}
       {/* ============================================================= */}
       {(activeTab === 'tutte' || activeTab === 'giorni_reset') && (
         <div className="space-y-4 animate-in fade-in duration-200">
@@ -769,7 +769,7 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
               </span>
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
-                  Parte 5 • Guida Precisa Mattina
+                  Parte 5 • Guida Generale Mattina
                 </span>
                 <h2 className="text-base sm:text-lg font-black text-white">
                   Giorni di Reset: Come Riattivarti al Mattino (2 Minuti)
@@ -777,15 +777,15 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
               </div>
             </div>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">
-              Micro-Reset
+              Reset &amp; Emergenza
             </span>
           </div>
 
           <div className="p-4 sm:p-5 rounded-3xl bg-black/80 border border-sky-500/35 space-y-4 shadow-[0_0_25px_rgba(56,189,248,0.14)] text-xs text-gray-200 leading-relaxed">
-            {/* Come riattivarti ora */}
+            {/* Come riattivarti al mattino (versione generale) */}
             <div className="space-y-2.5">
               <h3 className="text-xs sm:text-sm font-black text-sky-300 uppercase tracking-wider pl-1">
-                Come riattivarti ora (visto che ieri non hai messo cera)
+                Come riattivarti al mattino (Micro-Reset standard)
               </h3>
 
               <div className="space-y-2">
@@ -839,28 +839,31 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
                     <span className="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center text-[11px] font-black shrink-0">
                       4
                     </span>
-                    <strong className="text-white">Cera (solo se vuoi più tenuta o volume extra):</strong>
+                    <strong className="text-white">Cera (regola generale in base al giorno prima):</strong>
                   </div>
                   <ul className="list-disc pl-8 space-y-1 text-[11px] text-gray-300">
                     <li>
-                      Dato che ieri non hai messo nulla, oggi è proprio il giorno in cui puoi mettere una micro-punta di cera ben scaldata tra i palmi, passata leggera sulle ciocche per tenerle ordinate e dare quel filo di volume in più senza appesantire.
+                      <strong className="text-amber-200">Se il giorno prima NON hai messo cera</strong> (e vuoi più tenuta o volume extra): è il momento giusto per mettere una micro-punta di cera ben scaldata tra i palmi, passata leggera sulle ciocche per tenerle ordinate e dare quel filo di volume in più senza appesantire.
+                    </li>
+                    <li>
+                      <strong className="text-gray-200">Se invece il giorno prima hai già messo cera:</strong> non aggiungerne altra; usa solo le mani appena umide (ed eventuale tocco leggero di diffusore tiepido) per riattivare senza sporcare o appesantire.
                     </li>
                   </ul>
                 </div>
               </div>
             </div>
 
-            {/* Cosa NON fare stamattina */}
+            {/* Cosa NON fare al mattino */}
             <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-500/40 space-y-2">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                 <h3 className="text-xs sm:text-sm font-black text-rose-300 uppercase tracking-wider">
-                  Cosa NON fare stamattina
+                  Cosa NON fare al mattino (nei giorni normali)
                 </h3>
               </div>
               <ul className="list-disc pl-5 space-y-1.5 text-[11px] text-gray-200">
                 <li>
-                  Non bagnare i capelli sotto il rubinetto o con lo spruzzino pesante: ripartiresti con i legami idrogeno da zero e rischieresti di far gonfiare o scombinare la frangia.
+                  Non bagnare i capelli sotto il rubinetto o con lo spruzzino pesante come abitudine fissa: ripartiresti con i legami idrogeno da zero e rischieresti di far gonfiare o scombinare la frangia (tieni la sciacquata rapida solo per i rari casi di emergenza spiegati sotto).
                 </li>
                 <li>
                   Non usare il phon senza diffusore: ti apre le ciocche e fa svolazzare i capellini.
@@ -871,7 +874,7 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
             {/* Verifica allo specchio & Temperatura */}
             <div className="p-4 rounded-2xl bg-amber-950/25 border border-amber-500/35 space-y-3">
               <p className="text-gray-200">
-                Fai prima il passaggio radici a secco + mani appena umide e guarda allo specchio come reagisce: se già così ti piace, fermati lì o chiudi con una micro-punta di cera. Per il reset veloce della mattina (con le mani appena umide), usa aria tiepida o fredda — meglio tiepida/moderata, mai bollente.
+                Fai prima il passaggio radici a secco + mani appena umide e guarda allo specchio come reagisce: se già così ti piace, fermati lì o chiudi con una micro-punta di cera (se il giorno prima non l&apos;hai messa). Per il reset veloce della mattina usa aria tiepida o fredda — meglio tiepida/moderata, mai bollente.
               </p>
 
               <div className="space-y-2">
@@ -893,6 +896,78 @@ export const GiorniShampooTextureView: React.FC<GiorniShampooTextureViewProps> =
 
               <div className="p-3 rounded-xl bg-black/60 border border-amber-400/35 text-[11px] text-amber-100">
                 <strong className="text-amber-300">Regola pratica:</strong> parti tiepido per 20–30 secondi giusto per ridare corpo e ordine alle ciocche, e se il phon ha il tasto aria fredda, chiudi con 2–3 secondi di aria fresca per fermare la forma.
+              </div>
+            </div>
+
+            {/* NUOVA SEZIONE UNITA: SCIACQUATA VELOCE AL MATTINO (EMERGENZA FORMA) */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-cyan-950/45 via-sky-950/30 to-black/80 border-2 border-cyan-400/45 space-y-3.5">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                <div className="flex items-center gap-2">
+                  <Droplets className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-black text-cyan-200 uppercase tracking-wider">
+                    Sciacquata Veloce al Mattino (Emergenza Forma)
+                  </h3>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-400/35 shrink-0">
+                  Solo Emergenza
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-1.5">
+                <strong className="text-[11px] font-black uppercase tracking-wider text-amber-300 block">
+                  Quando usarla
+                </strong>
+                <ul className="list-disc pl-5 space-y-1 text-[11px] text-gray-200">
+                  <li>
+                    Solo in casi rari/emergenza al mattino (es. dopo lo shampoo della sera prima la forma è completamente sballata o schiacciata in modo irrecuperabile).
+                  </li>
+                  <li>
+                    Da evitare come abitudine fissa, soprattutto se la sera stessa rifai shampoo e doppia asciugatura completa, salvo necessità reale.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-1.5">
+                <strong className="text-[11px] font-black uppercase tracking-wider text-cyan-300 block">
+                  Procedura rapida
+                </strong>
+                <ul className="list-disc pl-5 space-y-1 text-[11px] text-gray-200">
+                  <li>
+                    <strong className="text-white">Acqua tiepida:</strong> bagna solo quanto serve, senza shampoo e senza balsamo per non appesantire o impastare.
+                  </li>
+                  <li>
+                    <strong className="text-white">Forma:</strong> passa le mani a rastrello portando leggermente in avanti e sistema le ciocche davanti.
+                  </li>
+                  <li>
+                    <strong className="text-white">Diffusore:</strong> asciuga fino al 100% asciutto prima di uscire (e prima di infilare il casco).
+                  </li>
+                  <li>
+                    <strong className="text-white">Cera (opzionale):</strong> solo una micro-punta scaldata tra i palmi se serve un filo di tenuta extra (se il giorno prima non l&apos;hai già messa).
+                  </li>
+                </ul>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-1.5">
+                <strong className="text-[11px] font-black uppercase tracking-wider text-emerald-300 block">
+                  Accortezze su temperatura e diffusore
+                </strong>
+                <ul className="list-disc pl-5 space-y-1 text-[11px] text-gray-200">
+                  <li>
+                    <strong className="text-emerald-300">Temperatura tiepida / moderata:</strong> è la più indicata per rimodellare le onde senza cuocere la fibra, aumentare il crespo o far impazzire la forma frontale.
+                  </li>
+                  <li>
+                    <strong className="text-rose-300">Niente aria bollente / troppo alta:</strong> disidrata il fusto, apre le cuticole e fa gonfiare o arricciare a caso le ciocche; se c&apos;è una doppia asciugatura nello stesso giorno, il calore eccessivo pesa ancora di più.
+                  </li>
+                  <li>
+                    <strong className="text-cyan-300">Aria fredda / fresca a fine passata:</strong> ottima per fissare la piega senza aggiungere altro calore (da sola richiede più tempo e modella meno la curva).
+                  </li>
+                  <li>
+                    <strong className="text-white">Movimento e distanza:</strong> micro-movimenti circolari appoggiato leggero sopra e ai lati per dare corpo, più distante ed equilibrato davanti.
+                  </li>
+                  <li>
+                    <strong className="text-amber-200">Stop appena asciutto:</strong> spegni o riduci appena l&apos;umidità è sparita, evitando passate a vuoto che seccano inutilmente.
+                  </li>
+                </ul>
               </div>
             </div>
 

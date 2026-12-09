@@ -43,6 +43,62 @@ export const BussolaLeveRealtaView: React.FC<BussolaLeveRealtaViewProps> = ({
         </p>
       </div>
 
+      {/* Collegamenti Rapidi alle Guide Specifiche */}
+      <div className="p-4 rounded-3xl glass-card border border-white/10 bg-black/75 space-y-2.5">
+        <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">
+          Apri Subito la Sezione Dettagliata Corrispondente
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => onOpenSection('postura_occhi')}
+            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-cyan-500/15 border border-white/10 hover:border-cyan-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
+          >
+            <span className="font-bold text-cyan-200 flex items-center gap-1.5">
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              Postura, Mento, Collo &amp; Occhi
+            </span>
+            <ChevronRight className="w-4 h-4 text-cyan-300 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenSection('shampoo_texture', 'giorni_reset')}
+            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-teal-500/15 border border-white/10 hover:border-teal-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
+          >
+            <span className="font-bold text-teal-200 flex items-center gap-1.5">
+              <Scissors className="w-3.5 h-3.5 shrink-0" />
+              Capelli · Shampoo, Reset &amp; Cera
+            </span>
+            <ChevronRight className="w-4 h-4 text-teal-300 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenSection('palestra_grasso')}
+            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-orange-500/15 border border-white/10 hover:border-orange-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
+          >
+            <span className="font-bold text-orange-200 flex items-center gap-1.5">
+              <Dumbbell className="w-3.5 h-3.5 shrink-0" />
+              Palestra &amp; Perdita Grasso
+            </span>
+            <ChevronRight className="w-4 h-4 text-orange-300 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenSection('sonno_posizioni')}
+            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-indigo-500/15 border border-white/10 hover:border-indigo-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
+          >
+            <span className="font-bold text-indigo-200 flex items-center gap-1.5">
+              <Moon className="w-3.5 h-3.5 shrink-0" />
+              Sonno, Postura Notte &amp; Federe
+            </span>
+            <ChevronRight className="w-4 h-4 text-indigo-300 shrink-0" />
+          </button>
+        </div>
+      </div>
+
       {/* 1. LEVE CHE RICHIEDONO TEMPO E RIPAGANO DI PIÙ */}
       <div className="p-4 sm:p-5 rounded-3xl glass-card border border-emerald-500/35 bg-black/80 space-y-3 text-xs text-gray-200 leading-relaxed">
         <div className="flex items-center space-x-2 border-b border-white/10 pb-2">
@@ -226,62 +282,6 @@ export const BussolaLeveRealtaView: React.FC<BussolaLeveRealtaViewProps> = ({
               <strong className="text-white">3. Massaggio linfatico leggero + bottiglia fredda:</strong> da fare <strong className="text-emerald-200">solo</strong> nei giorni in cui ti svegli visibilmente gonfio, per drenare i liquidi senza irritare la pelle.
             </li>
           </ul>
-        </div>
-      </div>
-
-      {/* Collegamenti Rapidi alle Guide Specifiche */}
-      <div className="p-4 rounded-3xl glass-card border border-white/10 bg-black/75 space-y-2.5">
-        <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">
-          Apri Subito la Sezione Dettagliata Corrispondente
-        </span>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-          <button
-            type="button"
-            onClick={() => onOpenSection('postura_occhi')}
-            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-cyan-500/15 border border-white/10 hover:border-cyan-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
-          >
-            <span className="font-bold text-cyan-200 flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 shrink-0" />
-              Postura, Mento, Collo &amp; Occhi
-            </span>
-            <ChevronRight className="w-4 h-4 text-cyan-300 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSection('shampoo_texture')}
-            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-teal-500/15 border border-white/10 hover:border-teal-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
-          >
-            <span className="font-bold text-teal-200 flex items-center gap-1.5">
-              <Scissors className="w-3.5 h-3.5 shrink-0" />
-              Capelli · Shampoo, Reset &amp; Cera
-            </span>
-            <ChevronRight className="w-4 h-4 text-teal-300 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSection('palestra_grasso')}
-            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-orange-500/15 border border-white/10 hover:border-orange-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
-          >
-            <span className="font-bold text-orange-200 flex items-center gap-1.5">
-              <Dumbbell className="w-3.5 h-3.5 shrink-0" />
-              Palestra &amp; Perdita Grasso
-            </span>
-            <ChevronRight className="w-4 h-4 text-orange-300 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSection('sonno_posizioni')}
-            className="min-h-[44px] p-3 rounded-xl bg-white/5 hover:bg-indigo-500/15 border border-white/10 hover:border-indigo-400/40 text-left flex items-center justify-between transition-all cursor-pointer"
-          >
-            <span className="font-bold text-indigo-200 flex items-center gap-1.5">
-              <Moon className="w-3.5 h-3.5 shrink-0" />
-              Sonno, Postura Notte &amp; Federe
-            </span>
-            <ChevronRight className="w-4 h-4 text-indigo-300 shrink-0" />
-          </button>
         </div>
       </div>
 
