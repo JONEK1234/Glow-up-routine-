@@ -1,5 +1,5 @@
 import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap, RoutinePlannerState, StepLapPreset, StepLapsState } from '../types';
-import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
+import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso, normalizeChecklistBuiltInHabits } from './habitTracker';
 import { notifyLocalStorageKeyChanged, refreshLocalStorageHash } from './cloudSync';
 import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
 
@@ -31,8 +31,10 @@ export const INITIAL_CHECKLIST: ChecklistItem[] = [
   { id: 'h_sleep', title: '8+ ore di sonno', subtitle: 'Recupero notturno completo', category: 'sleep', completed: false },
   { id: 'h_water', title: 'Bere 2,5 L di acqua al giorno', subtitle: 'Idratazione costante', category: 'hydration', completed: false },
   { id: 'h_routine', title: 'Routine Mewing', subtitle: 'Postura lingua, deglutizione & abitudini', category: 'routine', completed: false },
+  { id: 'h_chewing_gum', title: 'Gomma da masticare', subtitle: 'Sessione max 10–15 min · focus 65% lato sinistro', category: 'routine', completed: false },
   { id: 'h_skincare', title: 'Skincare', subtitle: 'Cura viso mattina e sera', category: 'skincare', completed: false },
   { id: 'h_lymph', title: 'Massaggio linfatico', subtitle: 'Drenaggio e definizione viso', category: 'face', completed: false },
+  { id: 'h_ice_routine', title: 'Routine ghiaccio', subtitle: 'Bottiglia fredda o cubo nel panno per sgonfiare', category: 'face', completed: false },
   { id: 'h_posture_stretch', title: 'Postura + Stretching', subtitle: 'Allineamento cervicale, chin tucks & mobilità', category: 'posture', completed: false },
   { id: 'h_steps', title: '10.000 passi al giorno', subtitle: 'Movimento e ricomposizione', category: 'steps', completed: false },
   { id: 'h_diet', title: 'Alimentazione corretta', subtitle: 'Piano alimentare e deficit pulito', category: 'diet', completed: false },
@@ -177,46 +179,10 @@ export const storageHelper = {
       if (data) {
         const loadedItems: ChecklistItem[] = JSON.parse(data);
         if (Array.isArray(loadedItems) && loadedItems.length > 0) {
-          const synced: ChecklistItem[] = loadedItems.map((item): ChecklistItem => {
-            const isDone =
-              savedDate === today
-                ? Boolean(todayRecord[item.id] ?? item.completed)
-                : Boolean(todayRecord[item.id]);
-            const migratedItem =
-              item.id === 'h_routine' && item.title.trim() === 'Routine'
-                ? {
-                    ...item,
-                    title: 'Routine Mewing',
-                    subtitle: 'Postura lingua, deglutizione & abitudini'
-                  }
-                : item;
-            return {
-              ...migratedItem,
-              completed: isDone,
-              timeCompleted: savedDate === today && isDone ? item.timeCompleted : undefined
-            };
+          const synced = normalizeChecklistBuiltInHabits(loadedItems, history, today, {
+            preserveTodayFromSaved: true,
+            savedDate
           });
-
-          if (!synced.some((item) => item.id === 'h_posture_stretch')) {
-            const postureHabit: ChecklistItem = {
-              id: 'h_posture_stretch',
-              title: 'Postura + Stretching',
-              subtitle: 'Allineamento cervicale, chin tucks & mobilità',
-              category: 'posture',
-              completed: Boolean(todayRecord['h_posture_stretch'])
-            };
-            const lymphIndex = synced.findIndex((item) => item.id === 'h_lymph');
-            if (lymphIndex !== -1) {
-              synced.splice(lymphIndex + 1, 0, postureHabit);
-            } else {
-              const stepsIndex = synced.findIndex((item) => item.id === 'h_steps');
-              if (stepsIndex !== -1) {
-                synced.splice(stepsIndex, 0, postureHabit);
-              } else {
-                synced.push(postureHabit);
-              }
-            }
-          }
 
           if (savedDate !== today) {
             localStorage.setItem(STORAGE_KEYS.CHECKLIST_DATE, today);

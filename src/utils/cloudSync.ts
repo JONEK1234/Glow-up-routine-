@@ -28,7 +28,11 @@ import {
   UserNote,
   WaterLog
 } from '../types';
-import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso } from './habitTracker';
+import {
+  DEFAULT_ROUTINE_START_ISO,
+  getTodayLocalIso,
+  normalizeChecklistBuiltInHabits
+} from './habitTracker';
 import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
 import { notifyAppDataUpdated } from './fullAppBackup';
 
@@ -520,35 +524,11 @@ function normalizeChecklistPostureHabit(
   items: ChecklistItem[],
   habitHistory: HabitHistoryMap
 ): ChecklistItem[] {
-  const syncedItems = [...items];
   const todayIso = getTodayLocalIso();
-  const todayRecord = habitHistory?.[todayIso] || {};
-
-  if (!syncedItems.some((item) => item && item.id === 'h_posture_stretch')) {
-    const postureHabit: ChecklistItem = {
-      id: 'h_posture_stretch',
-      title: 'Postura + Stretching',
-      subtitle: 'Allineamento cervicale, chin tucks & mobilità',
-      category: 'posture',
-      completed: Boolean(todayRecord['h_posture_stretch'])
-    };
-    const lymphIdx = syncedItems.findIndex((item) => item && item.id === 'h_lymph');
-    if (lymphIdx !== -1) {
-      syncedItems.splice(lymphIdx + 1, 0, postureHabit);
-    } else {
-      const stepsIdx = syncedItems.findIndex((item) => item && item.id === 'h_steps');
-      if (stepsIdx !== -1) {
-        syncedItems.splice(stepsIdx, 0, postureHabit);
-      } else {
-        syncedItems.push(postureHabit);
-      }
-    }
-  }
-
-  return syncedItems.map((item) => ({
-    ...item,
-    completed: Boolean(todayRecord[item.id])
-  }));
+  return normalizeChecklistBuiltInHabits(items, habitHistory, todayIso, {
+    preserveTodayFromSaved: true,
+    savedDate: todayIso
+  });
 }
 
 function isPlainObject(val: unknown): val is Record<string, any> {
@@ -571,12 +551,6 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
       : []
   };
 
-  const checklistItems = Array.isArray(raw.checklistItems)
-    ? stripUndefinedDeep(
-        raw.checklistItems.filter((x: any) => isPlainObject(x) && x.id).slice(0, 120)
-      )
-    : [];
-
   const habitHistory: HabitHistoryMap = {};
   if (isPlainObject(raw.habitHistory)) {
     const entries = Object.entries(raw.habitHistory)
@@ -590,6 +564,19 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
       habitHistory[dateKey] = cleanDay;
     }
   }
+
+  const rawChecklistItems = Array.isArray(raw.checklistItems)
+    ? stripUndefinedDeep(
+        raw.checklistItems.filter((x: any) => isPlainObject(x) && x.id).slice(0, 120)
+      )
+    : [];
+  const todayIso = getTodayLocalIso();
+  const checklistItems = stripUndefinedDeep(
+    normalizeChecklistBuiltInHabits(rawChecklistItems as ChecklistItem[], habitHistory, todayIso, {
+      preserveTodayFromSaved: true,
+      savedDate: todayIso
+    })
+  );
 
   const medsHistory: Record<string, Record<string, boolean | string>> = {};
   if (isPlainObject(raw.medsHistory)) {
@@ -1120,12 +1107,25 @@ function mergeServerStateWithClientOps(
   }
   if (dirty.CHECKLIST && Array.isArray(incomingClientData.checklistItems)) {
     for (const item of incomingClientData.checklistItems) {
-      if (item && item.id && !deletedChecklist[item.id] && !checklistMap.has(item.id)) {
-        checklistMap.set(item.id, item);
+      if (item && item.id && !deletedChecklist[item.id]) {
+        const existing = checklistMap.get(item.id);
+        if (!existing) {
+          checklistMap.set(item.id, item);
+        } else if (item.timeCompleted) {
+          checklistMap.set(item.id, { ...existing, timeCompleted: item.timeCompleted });
+        }
       }
     }
   }
-  merged.checklistItems = Array.from(checklistMap.values()).slice(0, 120);
+  const mergeTodayIso = getTodayLocalIso();
+  merged.checklistItems = stripUndefinedDeep(
+    normalizeChecklistBuiltInHabits(
+      Array.from(checklistMap.values()),
+      merged.habitHistory && typeof merged.habitHistory === 'object' ? merged.habitHistory : {},
+      mergeTodayIso,
+      { preserveTodayFromSaved: true, savedDate: mergeTodayIso }
+    ).slice(0, 120)
+  );
 
   // 4. Routine Planner
   const baseRp =

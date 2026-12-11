@@ -33,12 +33,20 @@ import {
   Utensils,
   Sun,
   Pill,
-  Activity
+  Activity,
+  Snowflake,
+  Target
 } from 'lucide-react';
 
 type ChecklistSubView = 'oggi' | 'mensile' | 'annuale' | 'cura';
 
 function getHabitIcon(habit: ChecklistItem) {
+  if (habit.id === 'h_ice_routine') {
+    return <Snowflake className="w-4 h-4 text-cyan-300 shrink-0" />;
+  }
+  if (habit.id === 'h_chewing_gum') {
+    return <Target className="w-4 h-4 text-amber-300 shrink-0" />;
+  }
   switch (habit.category) {
     case 'sleep':
       return <Moon className="w-4 h-4 text-indigo-300 shrink-0" />;

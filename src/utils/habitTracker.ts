@@ -284,3 +284,140 @@ export function formatFullDateIt(iso: string): string {
   const dow = getDayOfWeekFromIso(iso);
   return `${WEEKDAY_FULL_IT[dow]} ${p.day} ${MONTHS_IT[p.month - 1]} ${p.year}`;
 }
+
+export function normalizeChecklistBuiltInHabits(
+  items: ChecklistItem[],
+  habitHistory: HabitHistoryMap,
+  todayIso: string = getTodayLocalIso(),
+  options?: { preserveTodayFromSaved?: boolean; savedDate?: string | null }
+): ChecklistItem[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+
+  const todayRecord = habitHistory?.[todayIso] || {};
+  const preserveToday = Boolean(
+    options?.preserveTodayFromSaved && options?.savedDate === todayIso
+  );
+
+  const seen = new Set<string>();
+  const synced: ChecklistItem[] = [];
+  for (const rawItem of items) {
+    if (!rawItem || !rawItem.id || seen.has(rawItem.id)) continue;
+    seen.add(rawItem.id);
+
+    const migratedItem =
+      rawItem.id === 'h_routine' && rawItem.title.trim() === 'Routine'
+        ? {
+            ...rawItem,
+            title: 'Routine Mewing',
+            subtitle: 'Postura lingua, deglutizione & abitudini'
+          }
+        : rawItem;
+
+    const isDone = preserveToday
+      ? Boolean(todayRecord[migratedItem.id] ?? migratedItem.completed)
+      : Boolean(todayRecord[migratedItem.id]);
+
+    const baseItem = {
+      ...migratedItem,
+      completed: isDone
+    };
+    if (isDone && migratedItem.timeCompleted) {
+      baseItem.timeCompleted = migratedItem.timeCompleted;
+    } else {
+      delete baseItem.timeCompleted;
+    }
+    synced.push(baseItem);
+  }
+
+  const extractOrCreate = (
+    id: string,
+    defaults: Omit<ChecklistItem, 'completed'>
+  ): ChecklistItem => {
+    const idx = synced.findIndex((item) => item.id === id);
+    if (idx !== -1) {
+      const [existing] = synced.splice(idx, 1);
+      const isDone = preserveToday
+        ? Boolean(todayRecord[id] ?? existing.completed)
+        : Boolean(todayRecord[id]);
+      const result: ChecklistItem = {
+        ...defaults,
+        ...existing,
+        completed: isDone
+      };
+      if (isDone && existing.timeCompleted) {
+        result.timeCompleted = existing.timeCompleted;
+      } else {
+        delete result.timeCompleted;
+      }
+      return result;
+    }
+    const isDone = Boolean(todayRecord[id]);
+    return {
+      ...defaults,
+      completed: isDone
+    };
+  };
+
+  // 1. Gomma da masticare — sempre subito sotto Routine Mewing (h_routine)
+  const chewingGumHabit = extractOrCreate('h_chewing_gum', {
+    id: 'h_chewing_gum',
+    title: 'Gomma da masticare',
+    subtitle: 'Sessione max 10–15 min · focus 65% lato sinistro',
+    category: 'routine'
+  });
+  const routineIdx = synced.findIndex((item) => item.id === 'h_routine');
+  if (routineIdx !== -1) {
+    synced.splice(routineIdx + 1, 0, chewingGumHabit);
+  } else {
+    const skinIdx = synced.findIndex((item) => item.id === 'h_skincare');
+    if (skinIdx !== -1) {
+      synced.splice(skinIdx, 0, chewingGumHabit);
+    } else {
+      synced.push(chewingGumHabit);
+    }
+  }
+
+  // 2. Routine ghiaccio — sempre subito sotto Massaggio linfatico (h_lymph)
+  const iceHabit = extractOrCreate('h_ice_routine', {
+    id: 'h_ice_routine',
+    title: 'Routine ghiaccio',
+    subtitle: 'Bottiglia fredda o cubo nel panno per sgonfiare',
+    category: 'face'
+  });
+  const lymphIdx = synced.findIndex((item) => item.id === 'h_lymph');
+  if (lymphIdx !== -1) {
+    synced.splice(lymphIdx + 1, 0, iceHabit);
+  } else {
+    const postureIdx = synced.findIndex((item) => item.id === 'h_posture_stretch');
+    if (postureIdx !== -1) {
+      synced.splice(postureIdx, 0, iceHabit);
+    } else {
+      synced.push(iceHabit);
+    }
+  }
+
+  // 3. Postura + Stretching — sempre subito sotto Routine ghiaccio / Massaggio linfatico
+  const postureHabit = extractOrCreate('h_posture_stretch', {
+    id: 'h_posture_stretch',
+    title: 'Postura + Stretching',
+    subtitle: 'Allineamento cervicale, chin tucks & mobilità',
+    category: 'posture'
+  });
+  const iceIdx = synced.findIndex((item) => item.id === 'h_ice_routine');
+  const lymphAfterIdx = synced.findIndex((item) => item.id === 'h_lymph');
+  if (iceIdx !== -1) {
+    synced.splice(iceIdx + 1, 0, postureHabit);
+  } else if (lymphAfterIdx !== -1) {
+    synced.splice(lymphAfterIdx + 1, 0, postureHabit);
+  } else {
+    const stepsIdx = synced.findIndex((item) => item.id === 'h_steps');
+    if (stepsIdx !== -1) {
+      synced.splice(stepsIdx, 0, postureHabit);
+    } else {
+      synced.push(postureHabit);
+    }
+  }
+
+  return synced;
+}
+
