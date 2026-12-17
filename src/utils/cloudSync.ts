@@ -145,7 +145,6 @@ let workspaceRootEnsured = false;
 let unsubAppState: (() => void) | null = null;
 let unsubPosture: (() => void) | null = null;
 let unsubShaving: (() => void) | null = null;
-let pollIntervalId: number | null = null;
 
 const lastKnownHashes: Record<string, string> = {};
 
@@ -1401,7 +1400,10 @@ async function ensureWorkspaceRoot(): Promise<void> {
   const deviceId = getOrCreateDeviceId();
 
   try {
-    const snap = await withTimeout(getDocFromServer(wsRef), 10000);
+    let snap = await withTimeout(getDoc(wsRef), 10000);
+    if (!snap.exists()) {
+      snap = await withTimeout(getDocFromServer(wsRef), 10000);
+    }
     if (!snap.exists()) {
       await withTimeout(
         setDoc(wsRef, {
@@ -2546,7 +2548,7 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
     window.addEventListener('pagehide', flushPending);
     window.addEventListener('focus', () => {
       if (typeof navigator === 'undefined' || navigator.onLine) {
-        void reconcileAll(true);
+        void reconcileAll(false);
       }
     });
     document.addEventListener('visibilitychange', () => {
@@ -2554,26 +2556,15 @@ export function initCloudSync(bridge: ShavingLocalBridge): void {
         flushPending();
       } else if (document.visibilityState === 'visible') {
         if (typeof navigator === 'undefined' || navigator.onLine) {
-          void reconcileAll(true);
+          void reconcileAll(false);
         }
       }
     });
-
-    if (pollIntervalId === null) {
-      pollIntervalId = window.setInterval(() => {
-        if (
-          document.visibilityState === 'visible' &&
-          (typeof navigator === 'undefined' || navigator.onLine)
-        ) {
-          void reconcileAll(false);
-        }
-      }, 15000);
-    }
   }
 
   attachFirestoreListeners();
   if (typeof navigator === 'undefined' || navigator.onLine) {
-    void reconcileAll(true);
+    void reconcileAll(false);
   }
 }
 

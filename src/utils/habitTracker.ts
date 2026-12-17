@@ -119,8 +119,14 @@ export interface DayCompletionStats {
   iso: string;
   activeCount: number;
   completedCount: number;
+  requiredCompletedCount: number;
+  optionalCompletedCount: number;
   percent: number;
   isFuture: boolean;
+}
+
+export function isOptionalHabit(habit: ChecklistItem): boolean {
+  return Boolean(habit.isOptional || habit.id === 'h_cold_shower');
 }
 
 export function getDayCompletionStats(
@@ -131,16 +137,25 @@ export function getDayCompletionStats(
 ): DayCompletionStats {
   const isFuture = iso > todayIso;
   const dayRecord = history[iso] || {};
-  const activeHabits = habits.filter((h) => isHabitScheduledForIso(h, iso));
-  const completedCount = activeHabits.filter((h) => Boolean(dayRecord[h.id])).length;
-  const activeCount = activeHabits.length;
+  const scheduledHabits = habits.filter((h) => isHabitScheduledForIso(h, iso));
+  const requiredHabits = scheduledHabits.filter((h) => !isOptionalHabit(h));
+  const optionalHabits = scheduledHabits.filter((h) => isOptionalHabit(h));
+
+  const requiredCompletedCount = requiredHabits.filter((h) => Boolean(dayRecord[h.id])).length;
+  const optionalCompletedCount = optionalHabits.filter((h) => Boolean(dayRecord[h.id])).length;
+  const completedCount = requiredCompletedCount + optionalCompletedCount;
+  const activeCount = requiredHabits.length;
   const percent =
-    !isFuture && activeCount > 0 ? Math.round((completedCount / activeCount) * 100) : 0;
+    !isFuture && activeCount > 0
+      ? Math.min(100, Math.round((completedCount / activeCount) * 100))
+      : 0;
 
   return {
     iso,
     activeCount,
     completedCount,
+    requiredCompletedCount,
+    optionalCompletedCount,
     percent,
     isFuture
   };
@@ -304,14 +319,28 @@ export function normalizeChecklistBuiltInHabits(
     if (!rawItem || !rawItem.id || seen.has(rawItem.id)) continue;
     seen.add(rawItem.id);
 
-    const migratedItem =
-      rawItem.id === 'h_routine' && rawItem.title.trim() === 'Routine'
-        ? {
-            ...rawItem,
-            title: 'Routine Mewing',
-            subtitle: 'Postura lingua, deglutizione & abitudini'
-          }
-        : rawItem;
+    let migratedItem = rawItem;
+    if (
+      rawItem.id === 'h_routine' &&
+      (rawItem.title.trim() === 'Routine' ||
+        rawItem.subtitle === 'Postura lingua, deglutizione & abitudini')
+    ) {
+      migratedItem = {
+        ...rawItem,
+        title: 'Routine Mewing',
+        subtitle: 'Lingua sul palato, cervicale, chin tucks & deglutizione'
+      };
+    } else if (
+      rawItem.id === 'h_posture_stretch' &&
+      (!rawItem.subtitle ||
+        rawItem.subtitle.toLowerCase().includes('cervicale') ||
+        rawItem.subtitle.toLowerCase().includes('chin tucks'))
+    ) {
+      migratedItem = {
+        ...rawItem,
+        subtitle: 'Schiena dritta, spalle aperte & mobilità'
+      };
+    }
 
     const isDone = preserveToday
       ? Boolean(todayRecord[migratedItem.id] ?? migratedItem.completed)
@@ -400,7 +429,7 @@ export function normalizeChecklistBuiltInHabits(
   const postureHabit = extractOrCreate('h_posture_stretch', {
     id: 'h_posture_stretch',
     title: 'Postura + Stretching',
-    subtitle: 'Allineamento cervicale, chin tucks & mobilità',
+    subtitle: 'Schiena dritta, spalle aperte & mobilità',
     category: 'posture'
   });
   const iceIdx = synced.findIndex((item) => item.id === 'h_ice_routine');
@@ -416,6 +445,24 @@ export function normalizeChecklistBuiltInHabits(
     } else {
       synced.push(postureHabit);
     }
+  }
+
+  // 4. Doccia fredda — sempre subito sotto Palestra (h_gym), opzionale extra
+  const coldShowerHabit = extractOrCreate('h_cold_shower', {
+    id: 'h_cold_shower',
+    title: 'Doccia fredda',
+    subtitle: 'Opzionale (extra) · Non aumenta il totale, ma se spuntata conta',
+    category: 'routine',
+    isOptional: true,
+    accent: 'cyan'
+  });
+  coldShowerHabit.isOptional = true;
+  coldShowerHabit.accent = 'cyan';
+  const gymIdx = synced.findIndex((item) => item.id === 'h_gym');
+  if (gymIdx !== -1) {
+    synced.splice(gymIdx + 1, 0, coldShowerHabit);
+  } else {
+    synced.push(coldShowerHabit);
   }
 
   return synced;

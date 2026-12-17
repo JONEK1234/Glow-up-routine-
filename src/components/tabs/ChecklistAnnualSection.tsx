@@ -76,7 +76,7 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
     }
 
     const overallPeriodPercent =
-      totalPossible > 0 ? Math.round((totalDone / totalPossible) * 100) : 0;
+      totalPossible > 0 ? Math.min(100, Math.round((totalDone / totalPossible) * 100)) : 0;
 
     return {
       totalPeriodDays,
@@ -135,7 +135,8 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
         name: MONTHS_IT[m0],
         shortName: MONTHS_SHORT_IT[m0],
         days,
-        avgPercent: possibleChecks > 0 ? Math.round((completedChecks / possibleChecks) * 100) : 0,
+        avgPercent:
+          possibleChecks > 0 ? Math.min(100, Math.round((completedChecks / possibleChecks) * 100)) : 0,
         completedChecks,
         possibleChecks
       });

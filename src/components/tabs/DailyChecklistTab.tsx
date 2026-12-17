@@ -35,7 +35,8 @@ import {
   Pill,
   Activity,
   Snowflake,
-  Target
+  Target,
+  ShowerHead
 } from 'lucide-react';
 
 type ChecklistSubView = 'oggi' | 'mensile' | 'annuale' | 'cura';
@@ -46,6 +47,9 @@ function getHabitIcon(habit: ChecklistItem) {
   }
   if (habit.id === 'h_chewing_gum') {
     return <Target className="w-4 h-4 text-amber-300 shrink-0" />;
+  }
+  if (habit.id === 'h_cold_shower') {
+    return <ShowerHead className="w-4 h-4 text-cyan-300 shrink-0" />;
   }
   switch (habit.category) {
     case 'sleep':
@@ -387,6 +391,11 @@ export const DailyChecklistTab: React.FC = () => {
                 <div className="text-lg font-extrabold text-white tabular-nums">
                   {activeDayStats.completedCount} su {activeDayStats.activeCount} completati
                 </div>
+                {activeDayStats.optionalCompletedCount > 0 && (
+                  <div className="text-[11px] font-semibold text-cyan-300">
+                    Include +{activeDayStats.optionalCompletedCount} extra (Doccia fredda)
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => setSubView('mensile')}
@@ -452,6 +461,7 @@ export const DailyChecklistTab: React.FC = () => {
             {items.map((item) => {
               const isScheduledToday = isHabitScheduledForIso(item, activeDateIso);
               const isGym = Boolean(item.activeDaysOfWeek && item.activeDaysOfWeek.length > 0);
+              const isOptional = Boolean(item.isOptional || item.id === 'h_cold_shower');
               const isChecked = isScheduledToday && Boolean(activeDateRecord[item.id]);
 
               // Special disabled appearance for Palestra on Tue/Thu/Sat/Sun
@@ -502,19 +512,27 @@ export const DailyChecklistTab: React.FC = () => {
                       ? isChecked
                         ? 'bg-blue-600/20 border-blue-400/60 text-white'
                         : 'bg-blue-950/35 border-blue-500/45 text-white hover:border-blue-400'
+                      : isOptional
+                      ? isChecked
+                        ? 'bg-cyan-500/15 border-cyan-400/55 text-white'
+                        : 'bg-[#121922] border-cyan-500/25 text-gray-200 hover:border-cyan-400/50'
                       : isChecked
                       ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-white'
                       : 'bg-[#15181E] border-white/10 text-gray-200 hover:border-white/25'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    {/* Blue Checkbox matching screenshot */}
+                    {/* Blue / Cyan Checkbox */}
                     <div
                       className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-all shrink-0 ${
                         isChecked
-                          ? 'bg-[#3B82F6] border-[#60A5FA] text-white shadow-[0_0_12px_rgba(59,130,246,0.45)]'
+                          ? isOptional
+                            ? 'bg-cyan-500 border-cyan-300 text-white shadow-[0_0_12px_rgba(34,211,238,0.4)]'
+                            : 'bg-[#3B82F6] border-[#60A5FA] text-white shadow-[0_0_12px_rgba(59,130,246,0.45)]'
                           : isGym
                           ? 'border-blue-400/70 bg-blue-950/50'
+                          : isOptional
+                          ? 'border-cyan-400/50 bg-cyan-950/30'
                           : 'border-white/25 bg-black/40'
                       }`}
                     >
@@ -526,7 +544,11 @@ export const DailyChecklistTab: React.FC = () => {
                         {getHabitIcon(item)}
                         <span
                           className={`text-sm font-bold truncate ${
-                            isChecked ? 'text-blue-200' : 'text-white'
+                            isChecked
+                              ? isOptional
+                                ? 'text-cyan-200'
+                                : 'text-blue-200'
+                              : 'text-white'
                           }`}
                         >
                           {item.title}
@@ -547,13 +569,19 @@ export const DailyChecklistTab: React.FC = () => {
                         item.subtitle && (
                           <span className="text-[11px] text-gray-400 block mt-0.5 truncate">
                             {isChecked && isViewingToday && item.timeCompleted
-                              ? `Completato alle ${item.timeCompleted}`
+                              ? `Completato alle ${item.timeCompleted}${isOptional ? ' (Extra)' : ''}`
                               : item.subtitle}
                           </span>
                         )
                       )}
                     </div>
                   </div>
+
+                  {isOptional && !item.isCustom && (
+                    <span className="text-[10px] font-semibold text-cyan-300/80 shrink-0">
+                      Extra
+                    </span>
+                  )}
 
                   {item.isCustom && (
                     <button

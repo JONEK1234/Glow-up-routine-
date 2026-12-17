@@ -11,7 +11,7 @@ import {
   getHabitMonthlyPercent,
   getTodayLocalIso
 } from '../../utils/habitTracker';
-import { ChevronLeft, ChevronRight, Check, BarChart3, CalendarDays, Dumbbell } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, BarChart3, CalendarDays, Dumbbell, ShowerHead } from 'lucide-react';
 
 interface ChecklistMonthlySectionProps {
   habits: ChecklistItem[];
@@ -157,7 +157,8 @@ export const ChecklistMonthlySection: React.FC<ChecklistMonthlySectionProps> = (
       totalDone += stats.completedCount;
       totalPossible += stats.activeCount;
     }
-    const percent = totalPossible > 0 ? Math.round((totalDone / totalPossible) * 100) : 0;
+    const percent =
+      totalPossible > 0 ? Math.min(100, Math.round((totalDone / totalPossible) * 100)) : 0;
     return { totalDone, totalPossible, percent };
   }, [dayList, habits, history, todayIso]);
 
@@ -321,6 +322,7 @@ export const ChecklistMonthlySection: React.FC<ChecklistMonthlySectionProps> = (
             {/* Rows per Habit */}
             {habits.map((habit) => {
               const isGym = Boolean(habit.activeDaysOfWeek && habit.activeDaysOfWeek.length > 0);
+              const isOptional = Boolean(habit.isOptional || habit.id === 'h_cold_shower');
               const rowStat = habitStatsMap[habit.id] || { completedDays: 0, scheduledElapsedDays: 0, percent: 0 };
               const ringCircumference = 44; // r=7 => 2*pi*7 ~= 43.98
               const ringOffset = ringCircumference - (ringCircumference * rowStat.percent) / 100;
@@ -334,9 +336,10 @@ export const ChecklistMonthlySection: React.FC<ChecklistMonthlySectionProps> = (
                   <div className="sticky left-0 z-10 w-[124px] shrink-0 px-3 py-2.5 bg-[#12161F] border-r border-white/10">
                     <div className="flex items-center gap-1.5">
                       {isGym && <Dumbbell className="w-3 h-3 text-blue-400 shrink-0" />}
+                      {isOptional && <ShowerHead className="w-3 h-3 text-cyan-300 shrink-0" />}
                       <span
                         className={`text-[11px] font-semibold leading-tight truncate ${
-                          isGym ? 'text-blue-300' : 'text-gray-100'
+                          isGym ? 'text-blue-300' : isOptional ? 'text-cyan-200' : 'text-gray-100'
                         }`}
                         title={habit.title}
                       >
@@ -346,6 +349,11 @@ export const ChecklistMonthlySection: React.FC<ChecklistMonthlySectionProps> = (
                     {isGym && (
                       <span className="text-[9px] text-blue-400/80 block leading-tight mt-0.5">
                         Lun · Mer · Ven
+                      </span>
+                    )}
+                    {isOptional && (
+                      <span className="text-[9px] text-cyan-300/80 block leading-tight mt-0.5">
+                        Extra opzionale
                       </span>
                     )}
                   </div>

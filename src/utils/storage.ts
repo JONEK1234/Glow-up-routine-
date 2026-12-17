@@ -30,12 +30,12 @@ export const DEFAULT_STEP_LAP_PRESETS: StepLapPreset[] = [
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
   { id: 'h_sleep', title: '8+ ore di sonno', subtitle: 'Recupero notturno completo', category: 'sleep', completed: false },
   { id: 'h_water', title: 'Bere 2,5 L di acqua al giorno', subtitle: 'Idratazione costante', category: 'hydration', completed: false },
-  { id: 'h_routine', title: 'Routine Mewing', subtitle: 'Postura lingua, deglutizione & abitudini', category: 'routine', completed: false },
+  { id: 'h_routine', title: 'Routine Mewing', subtitle: 'Lingua sul palato, cervicale, chin tucks & deglutizione', category: 'routine', completed: false },
   { id: 'h_chewing_gum', title: 'Gomma da masticare', subtitle: 'Sessione max 10–15 min · focus 65% lato sinistro', category: 'routine', completed: false },
   { id: 'h_skincare', title: 'Skincare', subtitle: 'Cura viso mattina e sera', category: 'skincare', completed: false },
   { id: 'h_lymph', title: 'Massaggio linfatico', subtitle: 'Drenaggio e definizione viso', category: 'face', completed: false },
   { id: 'h_ice_routine', title: 'Routine ghiaccio', subtitle: 'Bottiglia fredda o cubo nel panno per sgonfiare', category: 'face', completed: false },
-  { id: 'h_posture_stretch', title: 'Postura + Stretching', subtitle: 'Allineamento cervicale, chin tucks & mobilità', category: 'posture', completed: false },
+  { id: 'h_posture_stretch', title: 'Postura + Stretching', subtitle: 'Schiena dritta, spalle aperte & mobilità', category: 'posture', completed: false },
   { id: 'h_steps', title: '10.000 passi al giorno', subtitle: 'Movimento e ricomposizione', category: 'steps', completed: false },
   { id: 'h_diet', title: 'Alimentazione corretta', subtitle: 'Piano alimentare e deficit pulito', category: 'diet', completed: false },
   {
@@ -46,6 +46,15 @@ export const INITIAL_CHECKLIST: ChecklistItem[] = [
     completed: false,
     activeDaysOfWeek: [1, 3, 5],
     accent: 'blue'
+  },
+  {
+    id: 'h_cold_shower',
+    title: 'Doccia fredda',
+    subtitle: 'Opzionale (extra) · Non aumenta il totale, ma se spuntata conta',
+    category: 'routine',
+    completed: false,
+    isOptional: true,
+    accent: 'cyan'
   }
 ];
 

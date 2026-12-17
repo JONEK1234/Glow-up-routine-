@@ -50,6 +50,8 @@ export interface ChecklistItem {
   /** 0 = Domenica, 1 = Lunedì ... 6 = Sabato. Se omesso = valido tutti i giorni. */
   activeDaysOfWeek?: number[];
   accent?: 'blue' | 'cyan';
+  /** Se true, non aumenta il totale giornaliero (es. resta 11), ma se spuntata viene comunque conteggiata. */
+  isOptional?: boolean;
 }
 
 export type HabitHistoryMap = Record<string, Record<string, boolean>>;
