@@ -48,7 +48,43 @@ const POSTURE_EXERCISES = [
     title: 'Esercizio Postura 6',
     description: 'Fissaggio posturale e stabilità della colonna in posizione eretta.',
     url: 'https://youtube.com/shorts/kdErBazxeew?is=i5A-lRBF5e3ixDF0',
-    embedUrl: 'https://www.youtube.com/embed/kdErBazxeew?autoplay=1&mute=1&playsinline=1&rel=0'
+    embedUrl: 'https://www.youtube.com/embed/kdErBazxeew?autoplay=1&mute=1&playsinline=1&rel=0',
+    type: 'video' as const
+  },
+  {
+    number: 7,
+    id: 'superman_prone_ext',
+    title: 'Estensioni prone / Superman',
+    description: 'Schiena alta, media e postura · 3 serie da 10–12 ripetizioni.',
+    url: 'https://ibb.co/KjbmYJTv',
+    imageUrl: '/assets/aistudio/postura_ex7.jpg',
+    type: 'image' as const,
+    volume: '3 serie da 10–12 ripetizioni',
+    steps: [
+      { label: 'Partenza', text: 'sdraiato a pancia in giù sul tappetino, gambe rilassate, braccia piegate o distese in avanti e sguardo verso il pavimento (collo neutro).' },
+      { label: 'Salita', text: 'solleva di pochi centimetri petto, spalle e braccia stringendo le scapole tra loro, senza trattenere il fiato.' },
+      { label: 'Tenuta', text: 'mantieni la contrazione per circa 2 secondi.' },
+      { label: 'Discesa', text: 'torna giù piano e controllato, senza crollare.' },
+      { label: 'Volume indicativo', text: '3 serie da 10–12 ripetizioni.' }
+    ],
+    quickNote: "se senti pizzicare o tirare la zona lombare invece di lavorare glutei/scapole, riduci l'escursione o fermati."
+  },
+  {
+    number: 8,
+    id: 'glute_bridge',
+    title: 'Ponte glutei / Glute bridge',
+    description: 'Zona bassa e catena posteriore · 3 serie da 12–15 ripetizioni.',
+    url: 'https://ibb.co/spWJbBJb',
+    imageUrl: '/assets/aistudio/postura_ex8.jpg',
+    type: 'image' as const,
+    volume: '3 serie da 12–15 ripetizioni',
+    steps: [
+      { label: 'Partenza', text: 'sdraiato a pancia in su, ginocchia piegate, piedi ben piantati a terra e bassa schiena rilassata sul tappetino.' },
+      { label: 'Salita', text: "spingi dai glutei e solleva il bacino fino ad allineare spalle, anche e ginocchia, tenendo 1–2 secondi senza esagerare con l'arco lombare." },
+      { label: 'Discesa', text: 'scendi lento appoggiando la schiena vertebra per vertebra e rilassa un attimo prima della ripetizione successiva.' },
+      { label: 'Volume indicativo', text: '3 serie da 12–15 ripetizioni.' }
+    ],
+    quickNote: "se senti pizzicare o tirare la zona lombare invece di lavorare glutei/scapole, riduci l'escursione o fermati."
   }
 ];
 
@@ -201,8 +237,8 @@ export const LookmaxingTab: React.FC = () => {
               </div>
             </div>
 
-            {/* Step Pills 1 to 6 */}
-            <div className="grid grid-cols-6 gap-1.5 pt-1">
+            {/* Step Pills 1 to 8 */}
+            <div className="grid grid-cols-8 gap-1 pt-1">
               {POSTURE_EXERCISES.map((ex, idx) => {
                 const isActive = idx === currentPostureIndex;
                 const isCompleted = completedPostureExercises.includes(idx);
@@ -211,7 +247,7 @@ export const LookmaxingTab: React.FC = () => {
                     key={ex.id}
                     type="button"
                     onClick={() => setCurrentPostureIndex(idx)}
-                    className={`py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center justify-center space-x-1 cursor-pointer ${
+                    className={`py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center justify-center space-x-0.5 cursor-pointer ${
                       isActive
                         ? 'bg-emerald-500 text-black border-emerald-400 shadow-neon scale-105'
                         : isCompleted
@@ -227,66 +263,143 @@ export const LookmaxingTab: React.FC = () => {
             </div>
           </div>
 
-          {/* Video Container with swipe touch detection & floating arrows */}
+          {/* Video or Image Container with swipe touch detection & floating arrows */}
           <div className="space-y-3">
-            <div
-              onTouchStart={handleTouchStartPosture}
-              onTouchEnd={handleTouchEndPosture}
-              className="relative w-full max-w-xs sm:max-w-sm mx-auto aspect-[9/16] max-h-[480px] rounded-3xl overflow-hidden border border-white/15 bg-black shadow-2xl flex items-center justify-center group"
-            >
-              <iframe
-                key={currentEx.id}
-                src={currentEx.embedUrl}
-                title={currentEx.title}
-                className="w-full h-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
+            {'imageUrl' in currentEx && currentEx.imageUrl ? (
+              <div
+                onTouchStart={handleTouchStartPosture}
+                onTouchEnd={handleTouchEndPosture}
+                className="relative w-full mx-auto rounded-2xl overflow-hidden border border-white/15 bg-black shadow-2xl flex items-center justify-center group"
+              >
+                <img
+                  src={currentEx.imageUrl}
+                  alt={currentEx.title}
+                  onClick={() => setFullscreenImage(currentEx.imageUrl)}
+                  className="w-full h-auto object-contain cursor-zoom-in"
+                />
 
-              {/* Floating Prev Arrow on Left Side */}
-              {!isFirst && (
+                {/* Floating Prev Arrow on Left Side */}
+                {!isFirst && (
+                  <button
+                    type="button"
+                    onClick={handlePrevPosture}
+                    aria-label="Esercizio precedente"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/80 hover:bg-black text-white hover:text-emerald-300 border border-white/20 shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer z-10"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                )}
+
+                {/* Floating Next Arrow on Right Side */}
+                {!isLast && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!completedPostureExercises.includes(currentPostureIndex)) {
+                        setCompletedPostureExercises(prev => [...prev, currentPostureIndex]);
+                      }
+                      handleNextPosture();
+                    }}
+                    aria-label="Prossimo esercizio"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-emerald-500/90 hover:bg-emerald-400 text-black border border-emerald-300 shadow-neon backdrop-blur-md transition-all active:scale-95 cursor-pointer z-10 animate-pulse"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={handlePrevPosture}
-                  aria-label="Esercizio precedente"
-                  className="absolute left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/80 hover:bg-black text-white hover:text-emerald-300 border border-white/20 shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer z-10"
+                  onClick={() => setFullscreenImage(currentEx.imageUrl)}
+                  className="absolute bottom-2 right-2 px-2.5 py-1 rounded-xl bg-black/75 border border-white/20 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <Maximize2 className="w-3 h-3" />
+                  <span>Ingrandisci</span>
                 </button>
-              )}
+              </div>
+            ) : (
+              <div
+                onTouchStart={handleTouchStartPosture}
+                onTouchEnd={handleTouchEndPosture}
+                className="relative w-full max-w-xs sm:max-w-sm mx-auto aspect-[9/16] max-h-[480px] rounded-3xl overflow-hidden border border-white/15 bg-black shadow-2xl flex items-center justify-center group"
+              >
+                <iframe
+                  key={currentEx.id}
+                  src={'embedUrl' in currentEx ? currentEx.embedUrl : ''}
+                  title={currentEx.title}
+                  className="w-full h-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
 
-              {/* Floating Next Arrow on Right Side (Freccia tipo swipe) */}
-              {!isLast && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!completedPostureExercises.includes(currentPostureIndex)) {
-                      setCompletedPostureExercises(prev => [...prev, currentPostureIndex]);
-                    }
-                    handleNextPosture();
-                  }}
-                  aria-label="Prossimo esercizio"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-emerald-500/90 hover:bg-emerald-400 text-black border border-emerald-300 shadow-neon backdrop-blur-md transition-all active:scale-95 cursor-pointer z-10 animate-pulse"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              )}
-            </div>
+                {/* Floating Prev Arrow on Left Side */}
+                {!isFirst && (
+                  <button
+                    type="button"
+                    onClick={handlePrevPosture}
+                    aria-label="Esercizio precedente"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/80 hover:bg-black text-white hover:text-emerald-300 border border-white/20 shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer z-10"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                )}
+
+                {/* Floating Next Arrow on Right Side (Freccia tipo swipe) */}
+                {!isLast && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!completedPostureExercises.includes(currentPostureIndex)) {
+                        setCompletedPostureExercises(prev => [...prev, currentPostureIndex]);
+                      }
+                      handleNextPosture();
+                    }}
+                    aria-label="Prossimo esercizio"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-emerald-500/90 hover:bg-emerald-400 text-black border border-emerald-300 shadow-neon backdrop-blur-md transition-all active:scale-95 cursor-pointer z-10 animate-pulse"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Gesture / Swipe helper hint */}
             <p className="text-[11px] text-emerald-400/90 text-center flex items-center justify-center gap-1.5 font-semibold">
-              <span>⚡ Avvio automatico attivo • Scorri (swipe) o premi la freccia per passare al prossimo</span>
+              <span>
+                {'imageUrl' in currentEx && currentEx.imageUrl
+                  ? 'Tocca l\'immagine per ingrandirla • Scorri o premi la freccia per il prossimo'
+                  : '⚡ Avvio automatico attivo • Scorri (swipe) o premi la freccia per passare al prossimo'}
+              </span>
             </p>
 
-            {/* Objective description */}
-            <div className="p-3.5 rounded-2xl bg-black/40 border border-white/5 space-y-1">
-              <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">
-                Focus Esercizio:
-              </span>
-              <p className="text-xs text-gray-200 leading-relaxed font-medium">
-                {currentEx.description}
-              </p>
-            </div>
+            {/* Objective description / detailed steps */}
+            {'steps' in currentEx && currentEx.steps ? (
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-white/5 space-y-2">
+                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">
+                  {currentEx.title} — Istruzioni:
+                </span>
+                <ul className="space-y-1.5 list-disc pl-4 text-xs text-gray-200 leading-relaxed">
+                  {currentEx.steps.map((step) => (
+                    <li key={step.label}>
+                      <strong className="text-white">{step.label}:</strong> {step.text}
+                    </li>
+                  ))}
+                </ul>
+                {'quickNote' in currentEx && currentEx.quickNote && (
+                  <p className="text-[11px] text-amber-200/90 pt-1 border-t border-white/5">
+                    <strong>Nota rapida:</strong> {currentEx.quickNote}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-white/5 space-y-1">
+                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">
+                  Focus Esercizio:
+                </span>
+                <p className="text-xs text-gray-200 leading-relaxed font-medium">
+                  {currentEx.description}
+                </p>
+              </div>
+            )}
 
             {/* Big Action Buttons */}
             <div className="flex items-center space-x-2.5 pt-1">
@@ -315,7 +428,7 @@ export const LookmaxingTab: React.FC = () => {
                   }}
                   className="flex-[2] py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black border border-emerald-300 font-extrabold text-xs flex items-center justify-center space-x-2 uppercase tracking-wider shadow-neon active:scale-98 transition-all cursor-pointer group"
                 >
-                  <span>Prossimo Esercizio ({currentPostureIndex + 2}/6)</span>
+                  <span>Prossimo Esercizio ({currentPostureIndex + 2}/{POSTURE_EXERCISES.length})</span>
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </button>
               ) : (
@@ -335,7 +448,7 @@ export const LookmaxingTab: React.FC = () => {
               )}
             </div>
 
-            {/* Direct Link to YouTube Shorts */}
+            {/* Direct Link to YouTube Shorts or Original Image */}
             <div className="flex items-center justify-between pt-1">
               <a
                 href={currentEx.url}
@@ -343,7 +456,11 @@ export const LookmaxingTab: React.FC = () => {
                 rel="noopener noreferrer"
                 className="inline-flex items-center space-x-1.5 text-xs text-emerald-400 hover:underline font-semibold"
               >
-                <span>Apri video su YouTube Shorts</span>
+                <span>
+                  {'imageUrl' in currentEx && currentEx.imageUrl
+                    ? 'Apri immagine originale'
+                    : 'Apri video su YouTube Shorts'}
+                </span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
 
@@ -358,6 +475,27 @@ export const LookmaxingTab: React.FC = () => {
                 </button>
               )}
             </div>
+
+            {fullscreenImage && (
+              <div
+                onClick={() => setFullscreenImage(null)}
+                className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-sm flex items-center justify-center p-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => setFullscreenImage(null)}
+                  className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                  aria-label="Chiudi immagine"
+                >
+                  <X className="w-6 h-6" />
+                </button>
+                <img
+                  src={fullscreenImage}
+                  alt="Anteprima esercizio"
+                  className="max-w-full max-h-[90vh] object-contain rounded-2xl"
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1980,7 +2118,7 @@ export const LookmaxingTab: React.FC = () => {
                 </div>
 
                 <span className="text-[10px] text-emerald-400 font-extrabold tracking-widest uppercase mb-1">
-                  6 Video Guidati
+                  6 Video + 2 Schede
                 </span>
 
                 <h4 className="text-2xl sm:text-3xl font-black text-white tracking-wider uppercase group-hover:text-emerald-300 transition-colors">
@@ -2042,6 +2180,110 @@ export const LookmaxingTab: React.FC = () => {
                   <span>Apri Video Tutorial Wall Angels su YouTube</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
+              </div>
+            </div>
+
+            {/* Esercizi a Terra per la Schiena (2 Schede Illustrate) */}
+            <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/25 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-extrabold text-emerald-300 uppercase tracking-wider">
+                  Esercizi a Terra per la Schiena (2 Schede)
+                </h4>
+              </div>
+
+              {/* 1. Estensioni prone / Superman */}
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <h5 className="text-xs font-bold text-white">
+                    1. Estensioni prone / Superman (schiena alta, media e postura)
+                  </h5>
+                  <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20 shrink-0">
+                    3 × 10–12
+                  </span>
+                </div>
+
+                <div className="rounded-xl overflow-hidden border border-white/10 bg-black relative">
+                  <img
+                    src="/assets/aistudio/postura_ex7.jpg"
+                    alt="Estensioni prone / Superman"
+                    onClick={() => setFullscreenImage('/assets/aistudio/postura_ex7.jpg')}
+                    className="w-full h-auto object-contain cursor-zoom-in"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFullscreenImage('/assets/aistudio/postura_ex7.jpg')}
+                    className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/75 border border-white/20 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer"
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    <span>Ingrandisci</span>
+                  </button>
+                </div>
+
+                <ul className="space-y-1.5 list-disc pl-4 text-[11px] text-gray-200 leading-relaxed">
+                  <li>
+                    <strong className="text-white">Partenza:</strong> sdraiato a pancia in giù sul tappetino, gambe rilassate, braccia piegate o distese in avanti e sguardo verso il pavimento (collo neutro).
+                  </li>
+                  <li>
+                    <strong className="text-white">Salita:</strong> solleva di pochi centimetri petto, spalle e braccia stringendo le scapole tra loro, senza trattenere il fiato.
+                  </li>
+                  <li>
+                    <strong className="text-white">Tenuta:</strong> mantieni la contrazione per circa 2 secondi.
+                  </li>
+                  <li>
+                    <strong className="text-white">Discesa:</strong> torna giù piano e controllato, senza crollare.
+                  </li>
+                  <li>
+                    <strong className="text-white">Volume indicativo:</strong> 3 serie da 10–12 ripetizioni.
+                  </li>
+                </ul>
+              </div>
+
+              {/* 2. Ponte glutei / Glute bridge */}
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <h5 className="text-xs font-bold text-white">
+                    2. Ponte glutei / Glute bridge (zona bassa e catena posteriore)
+                  </h5>
+                  <span className="text-[10px] font-bold text-cyan-300 bg-cyan-500/10 px-2 py-0.5 rounded-lg border border-cyan-500/20 shrink-0">
+                    3 × 12–15
+                  </span>
+                </div>
+
+                <div className="rounded-xl overflow-hidden border border-white/10 bg-black relative">
+                  <img
+                    src="/assets/aistudio/postura_ex8.jpg"
+                    alt="Ponte glutei / Glute bridge"
+                    onClick={() => setFullscreenImage('/assets/aistudio/postura_ex8.jpg')}
+                    className="w-full h-auto object-contain cursor-zoom-in"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFullscreenImage('/assets/aistudio/postura_ex8.jpg')}
+                    className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/75 border border-white/20 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer"
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    <span>Ingrandisci</span>
+                  </button>
+                </div>
+
+                <ul className="space-y-1.5 list-disc pl-4 text-[11px] text-gray-200 leading-relaxed">
+                  <li>
+                    <strong className="text-white">Partenza:</strong> sdraiato a pancia in su, ginocchia piegate, piedi ben piantati a terra e bassa schiena rilassata sul tappetino.
+                  </li>
+                  <li>
+                    <strong className="text-white">Salita:</strong> spingi dai glutei e solleva il bacino fino ad allineare spalle, anche e ginocchia, tenendo 1–2 secondi senza esagerare con l&apos;arco lombare.
+                  </li>
+                  <li>
+                    <strong className="text-white">Discesa:</strong> scendi lento appoggiando la schiena vertebra per vertebra e rilassa un attimo prima della ripetizione successiva.
+                  </li>
+                  <li>
+                    <strong className="text-white">Volume indicativo:</strong> 3 serie da 12–15 ripetizioni.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-[11px] text-amber-200 leading-relaxed">
+                <strong>Nota rapida:</strong> se senti pizzicare o tirare la zona lombare invece di lavorare glutei/scapole, riduci l&apos;escursione o fermati.
               </div>
             </div>
 

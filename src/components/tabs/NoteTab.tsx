@@ -205,6 +205,7 @@ export const NoteTab: React.FC = () => {
   const [selectedSearchSection, setSelectedSearchSection] = useState<NoteSectionViewId | 'all'>('all');
   const [studyTodayFilter, setStudyTodayFilter] = useState<'tutte' | 'mente_viso' | 'diabete' | 'palestra_ossa'>('tutte');
   const [bussolaSubTab, setBussolaSubTab] = useState<'pilastri' | 'piano_quotidiano' | 'leve_realta'>('pilastri');
+  const [quickAccessTab, setQuickAccessTab] = useState<'accesso_rapido' | 'da_studiare'>('accesso_rapido');
 
   // Helper unificato per cambiare vista resettando istantaneamente lo scroll in cima
   const handleOpenView = (view: typeof activeView, subTab?: string) => {
@@ -2894,35 +2895,84 @@ export const NoteTab: React.FC = () => {
       })()}
 
       {/* ------------------------------------------------------------- */}
-      {/* ACCESSO RAPIDO COMPATTO IN ALTO PER APRIRE SUBITO LE NOTE      */}
+      {/* ACCESSO RAPIDO | DA STUDIARE                                  */}
       {/* ------------------------------------------------------------- */}
-      <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
-        <div className="flex items-center justify-between px-0.5">
-          <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1.5">
-            <Zap className="w-3 h-3 text-cyan-400" />
-            Accesso Rapido • Apri Subito
-          </span>
-          <span className="text-[10px] font-bold text-gray-500">16 Guide</span>
-        </div>
+      {(() => {
+        const studyUserNotes = userNotes.filter((n) =>
+          `${n.title} ${n.content}`.toLowerCase().includes('studi')
+        );
+        const totalStudyItems = 1 + studyUserNotes.length;
 
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleOpenView('bussola_mente')}
-            className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/50 text-[11px] font-extrabold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-          >
-            <Compass className="w-3 h-3 text-emerald-300 shrink-0" />
-            <span>La Mia Bussola</span>
-          </button>
+        return (
+          <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setQuickAccessTab('accesso_rapido')}
+                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  quickAccessTab === 'accesso_rapido'
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
+                    : 'bg-white/[0.03] text-gray-400 border border-white/10 hover:text-white'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span>Accesso Rapido</span>
+                <span className="text-[10px] font-bold opacity-75">16</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => handleOpenView('studia_oggi')}
-            className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 text-[11px] font-extrabold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-          >
-            <BookOpen className="w-3 h-3 text-amber-300 shrink-0" />
-            <span>Da Studiare Oggi (19 Nov)</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setQuickAccessTab('da_studiare')}
+                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  quickAccessTab === 'da_studiare'
+                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+                    : 'bg-white/[0.03] text-gray-400 border border-white/10 hover:text-white'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Da Studiare</span>
+                <span className="text-[10px] font-bold opacity-75">{totalStudyItems}</span>
+              </button>
+            </div>
+
+            {quickAccessTab === 'da_studiare' ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenView('studia_oggi')}
+                    className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 text-[11px] font-extrabold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                  >
+                    <BookOpen className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span>Da Studiare Oggi (19 Nov · 20 Schede)</span>
+                  </button>
+
+                  {studyUserNotes.map((note) => (
+                    <button
+                      key={note.id}
+                      type="button"
+                      onClick={() => setSelectedNote(note)}
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-100 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                    >
+                      <BookOpen className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>{note.title}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-gray-500 px-0.5">
+                  Qui trovi solo le note e le sessioni da studiare e ripassare.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleOpenView('bussola_mente')}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/50 text-[11px] font-extrabold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                >
+                  <Compass className="w-3 h-3 text-emerald-300 shrink-0" />
+                  <span>La Mia Bussola</span>
+                </button>
 
           <button
             type="button"
@@ -3058,8 +3108,11 @@ export const NoteTab: React.FC = () => {
             <Leaf className="w-3 h-3 text-emerald-400 shrink-0" />
             <span>Micronutrienti Massa</span>
           </button>
-        </div>
-      </div>
+                </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ------------------------------------------------------------- */}
       {/* CARD #1 IN ALTO: "LA MIA BUSSOLA: TRANQUILLITÀ & VERSIONE MIGLIORE" */}

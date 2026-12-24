@@ -323,12 +323,14 @@ export function normalizeChecklistBuiltInHabits(
     if (
       rawItem.id === 'h_routine' &&
       (rawItem.title.trim() === 'Routine' ||
-        rawItem.subtitle === 'Postura lingua, deglutizione & abitudini')
+        !rawItem.subtitle ||
+        rawItem.subtitle === 'Postura lingua, deglutizione & abitudini' ||
+        rawItem.subtitle === 'Lingua sul palato, cervicale, chin tucks & deglutizione')
     ) {
       migratedItem = {
         ...rawItem,
         title: 'Routine Mewing',
-        subtitle: 'Lingua sul palato, cervicale, chin tucks & deglutizione'
+        subtitle: '25 min · Lingua sul palato, cervicale, chin tucks & deglutizione'
       };
     } else if (
       rawItem.id === 'h_posture_stretch' &&

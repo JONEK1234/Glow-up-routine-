@@ -30,7 +30,7 @@ export const DEFAULT_STEP_LAP_PRESETS: StepLapPreset[] = [
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
   { id: 'h_sleep', title: '8+ ore di sonno', subtitle: 'Recupero notturno completo', category: 'sleep', completed: false },
   { id: 'h_water', title: 'Bere 2,5 L di acqua al giorno', subtitle: 'Idratazione costante', category: 'hydration', completed: false },
-  { id: 'h_routine', title: 'Routine Mewing', subtitle: 'Lingua sul palato, cervicale, chin tucks & deglutizione', category: 'routine', completed: false },
+  { id: 'h_routine', title: 'Routine Mewing', subtitle: '25 min · Lingua sul palato, cervicale, chin tucks & deglutizione', category: 'routine', completed: false },
   { id: 'h_chewing_gum', title: 'Gomma da masticare', subtitle: 'Sessione max 10–15 min · focus 65% lato sinistro', category: 'routine', completed: false },
   { id: 'h_skincare', title: 'Skincare', subtitle: 'Cura viso mattina e sera', category: 'skincare', completed: false },
   { id: 'h_lymph', title: 'Massaggio linfatico', subtitle: 'Drenaggio e definizione viso', category: 'face', completed: false },
