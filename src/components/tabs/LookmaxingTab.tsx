@@ -327,8 +327,9 @@ export const LookmaxingTab: React.FC = () => {
                   src={'embedUrl' in currentEx ? currentEx.embedUrl : ''}
                   title={currentEx.title}
                   className="w-full h-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
 
                 {/* Floating Prev Arrow on Left Side */}
@@ -543,8 +544,9 @@ export const LookmaxingTab: React.FC = () => {
                   src="https://www.youtube.com/embed/0trf-UzJFMo"
                   title="Chin Tucks Video 1"
                   className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
               <a
@@ -564,8 +566,9 @@ export const LookmaxingTab: React.FC = () => {
                   src="https://www.youtube.com/embed/_ETedzDIDUw"
                   title="Chin Tucks Video 2"
                   className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
               <a
@@ -700,8 +703,9 @@ export const LookmaxingTab: React.FC = () => {
                   src="https://www.youtube.com/embed/0trf-UzJFMo"
                   title="Neck Curls Video 1"
                   className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
               <a
@@ -721,8 +725,9 @@ export const LookmaxingTab: React.FC = () => {
                   src="https://www.youtube.com/embed/5EmazujWhYk"
                   title="Neck Curls Video 2"
                   className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
               <a
@@ -836,8 +841,9 @@ export const LookmaxingTab: React.FC = () => {
               src="https://www.youtube.com/embed/pOpHI6Rey50"
               title="Front Neck Video"
               className="w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
             />
           </div>
           <a
@@ -949,8 +955,9 @@ export const LookmaxingTab: React.FC = () => {
               src="https://www.youtube.com/embed/3e6BSzJ6rAU"
               title="Squeeze Occhi Video"
               className="w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
             />
           </div>
           <a
@@ -1028,8 +1035,9 @@ export const LookmaxingTab: React.FC = () => {
               src="https://www.youtube.com/embed/ZYs3TpXuB4Q"
               title="One Eye Hunter Video"
               className="w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
             />
           </div>
           <a
@@ -1085,8 +1093,9 @@ export const LookmaxingTab: React.FC = () => {
               src="https://www.youtube.com/embed/nVA5NJIgbcw"
               title="W Eye Hunter Video"
               className="w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
             />
           </div>
           <a
@@ -1142,8 +1151,9 @@ export const LookmaxingTab: React.FC = () => {
               src="https://www.youtube.com/embed/TlSFUTAnkjE"
               title="Spoon Method Video"
               className="w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
             />
           </div>
           <a
@@ -1201,8 +1211,9 @@ export const LookmaxingTab: React.FC = () => {
                   src="https://www.youtube.com/embed/LS_WNu18x40"
                   title="Ice Routine Video 1"
                   className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
               <a
@@ -1222,8 +1233,9 @@ export const LookmaxingTab: React.FC = () => {
                   src="https://www.youtube.com/embed/BZTKMwRaopo"
                   title="Ice Routine Video 2"
                   className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                 />
               </div>
               <a
@@ -1597,8 +1609,9 @@ export const LookmaxingTab: React.FC = () => {
                               src="https://www.youtube.com/embed/CrE_4FNxBWo?autoplay=1&mute=1&playsinline=1&rel=0"
                               title="Side Kisses Video Tutorial"
                               className="w-full h-full"
-                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                               allowFullScreen
+                              referrerPolicy="strict-origin-when-cross-origin"
                             />
                           </div>
                         </div>
@@ -1691,8 +1704,9 @@ export const LookmaxingTab: React.FC = () => {
                               src="https://www.youtube.com/embed/eoAkczAnndI?autoplay=1&mute=1&playsinline=1&rel=0"
                               title="Jaw Resistance Video Tutorial"
                               className="w-full h-full"
-                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                               allowFullScreen
+                              referrerPolicy="strict-origin-when-cross-origin"
                             />
                           </div>
                         </div>
@@ -1782,8 +1796,9 @@ export const LookmaxingTab: React.FC = () => {
                               src="https://www.youtube.com/embed/MTu9S2U-ny4?autoplay=1&mute=1&playsinline=1&rel=0"
                               title="Open and Close Mouth Video Tutorial"
                               className="w-full h-full"
-                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                               allowFullScreen
+                              referrerPolicy="strict-origin-when-cross-origin"
                             />
                           </div>
                         </div>
@@ -2167,8 +2182,9 @@ export const LookmaxingTab: React.FC = () => {
                     src="https://www.youtube.com/embed/y2ZUHmx-IFY"
                     title="Wall Angels Video Tutorial"
                     className="w-full h-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                     allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
                   />
                 </div>
                 <a

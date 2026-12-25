@@ -93,8 +93,9 @@ export const MediaLinkEmbed: React.FC<MediaLinkEmbedProps> = ({ media, onDelete 
               src={embedUrl}
               title={media.title}
               className="w-full h-full border-0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
             />
           )}
           <button
