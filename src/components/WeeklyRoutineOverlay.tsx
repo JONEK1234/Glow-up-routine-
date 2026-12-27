@@ -48,8 +48,10 @@ import {
   CheckCircle2,
   ChevronRight,
   Droplets,
-  RefreshCw
+  RefreshCw,
+  Sunrise
 } from 'lucide-react';
+import { MorningRoutineSection } from './MorningRoutineSection';
 
 interface WeeklyRoutineOverlayProps {
   isOpen: boolean;
@@ -167,6 +169,7 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
   const [formTargetSlot, setFormTargetSlot] = useState<RoutineTargetSlot>('free_time');
   const [formNotes, setFormNotes] = useState('');
   const [showOtherDaysActivities, setShowOtherDaysActivities] = useState(false);
+  const [isMorningOpen, setIsMorningOpen] = useState(false);
 
   const jumpToCurrentActivity = (mode: 'auto' | 'timer' = 'auto') => {
     const openDate = new Date();
@@ -222,6 +225,7 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
       jumpToCurrentActivity(planner.activeTimer ? 'timer' : 'auto');
     } else {
       setFlashTargetKey(null);
+      setIsMorningOpen(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, focusCurrentToken]);
@@ -714,14 +718,28 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Chiudi Routine Settimanale"
-            className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-gray-300 hover:text-white active:scale-95 transition-all cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMorningOpen(true)}
+              aria-label="Apri sezione Mattina"
+              className="h-11 min-w-[52px] px-2 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 flex flex-col items-center justify-center gap-0.5 text-amber-200 hover:text-amber-100 active:scale-95 transition-all cursor-pointer shrink-0"
+            >
+              <Sunrise className="w-4 h-4 shrink-0" />
+              <span className="text-[9px] font-extrabold leading-none tracking-wide">
+                Mattina
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Chiudi Routine Settimanale"
+              className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-gray-300 hover:text-white active:scale-95 transition-all cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* 7-Day Selector Strip */}
@@ -2086,6 +2104,16 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
           )}
         </div>
       </div>
+
+      {isMorningOpen && (
+        <MorningRoutineSection
+          onBack={() => setIsMorningOpen(false)}
+          onCloseAll={() => {
+            setIsMorningOpen(false);
+            onClose();
+          }}
+        />
+      )}
     </div>
   );
 };
