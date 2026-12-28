@@ -9,10 +9,11 @@ import {
   Droplets,
   ExternalLink,
   FileText,
-  Info,
+  Flame,
   Maximize2,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Sun,
@@ -52,32 +53,52 @@ const PRE_ACTIVATION_STEPS = [
   {
     id: 'light',
     order: 1,
-    title: 'Luce',
-    subtitle: 'Qualche secondo',
+    title: 'Luce forte',
+    subtitle: 'Appena apri gli occhi',
     description:
-      'Accendi la luce (anche quella arancione/soft all’inizio, poi luce più chiara quando puoi) per dare il primo segnale di veglia.',
+      'Una luce viva (o una lampada/LED caldo-arancio all’inizio, poi luce più chiara) è il segnale più pulito per il cervello per chiudere la coda di melatonina e ridurre l’inerzia del sonno.',
     icon: Sun,
     accent: 'text-amber-300 bg-amber-500/15 border-amber-400/35'
   },
   {
-    id: 'water',
+    id: 'breath',
     order: 2,
-    title: 'Acqua',
-    subtitle: '1 sorso / bicchiere',
+    title: 'Respiri',
+    subtitle: 'Solo seduto o sdraiato',
     description:
-      'Bevi un po’ d’acqua a temperatura ambiente per rompere la disidratazione notturna.',
+      'Fai qualche respiro lento e nasale (inspirazione dal naso, espirazione un po’ più lunga) per stabilizzare pressione e ritmo senza stordirti. Se fai Wim Hof, mai in piedi o durante i salti.',
+    icon: Wind,
+    accent: 'text-cyan-300 bg-cyan-500/15 border-cyan-400/35'
+  },
+  {
+    id: 'water',
+    order: 3,
+    title: 'Acqua',
+    subtitle: '1 bicchiere',
+    description:
+      'Reidratati subito con un po’ d’acqua a temperatura ambiente per recuperare lucidità dopo la notte.',
     icon: Droplets,
     accent: 'text-sky-300 bg-sky-500/15 border-sky-400/35'
   },
   {
-    id: 'breath',
-    order: 3,
-    title: 'Respiri',
-    subtitle: 'Da seduto o sdraiato, mai in piedi',
+    id: 'friction',
+    order: 4,
+    title: 'Frizione rapida',
+    subtitle: 'Calore immediato',
     description:
-      'Fai qualche respiro lento e profondo (es. inspirazione nasale calma, espirazione un po’ più lunga) per stabilizzare la pressione e il ritmo prima di alzarti.',
-    icon: Wind,
-    accent: 'text-cyan-300 bg-cyan-500/15 border-cyan-400/35'
+      'Strofina energicamente mani, avambracci, collo e viso (o passa acqua fredda solo su viso/polsi se cerchi lo shock termico) per un feedback sensoriale immediato senza caricare la schiena.',
+    icon: Flame,
+    accent: 'text-orange-300 bg-orange-500/15 border-orange-400/35'
+  },
+  {
+    id: 'rotations',
+    order: 5,
+    title: 'Rotazioni e “scrollate” dinamiche',
+    subtitle: '30–90 s in piedi',
+    description:
+      'Oscillazioni morbide delle braccia, circonduzioni delle spalle e marcia vigorosa sul posto con braccia attive: alzano la temperatura più in fretta di quanto sembri e preparano i tendini ai saltelli.',
+    icon: RefreshCw,
+    accent: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/35'
   }
 ] as const;
 
@@ -394,15 +415,15 @@ export const MorningRoutineSection: React.FC<MorningRoutineSectionProps> = ({
 
         {/* Scrollable Content */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-5 pb-28">
-          {/* 0. PRE-ATTIVAZIONE (APPENA SVEGLIO) */}
+          {/* 0. PRE-ATTIVAZIONE & ACCENSIONE MATTUTINA (TESTO UNICO) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
-                  Fase 0 · Prima di alzarti
+                  Fase 0 · Appena sveglio
                 </span>
                 <h3 className="text-sm font-black text-white">
-                  Scheda pre-attivazione (appena sveglio)
+                  Accensione, luce, acqua e respirazione
                 </h3>
               </div>
               <span className="text-[11px] font-mono font-bold text-[#00FFD1] bg-[#00FFD1]/10 border border-[#00FFD1]/30 rounded-lg px-2 py-1 shrink-0">
@@ -410,7 +431,42 @@ export const MorningRoutineSection: React.FC<MorningRoutineSectionProps> = ({
               </span>
             </div>
 
+            <p className="text-[11px] text-gray-200 leading-relaxed bg-white/[0.03] border border-white/10 rounded-2xl p-3">
+              Spezzare l’inerzia e il freddo del mattino con un paio di minuti di “accensione” ha
+              senso, ma non mescolare saltelli e respirazione Wim Hof nello stesso momento — tieni
+              le due fasi separate seguendo questo ordine unico.
+            </p>
+
+            {/* Respirazione Wim Hof: cautela di sicurezza */}
+            <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-400/35 space-y-2">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                <h4 className="text-[11px] font-black text-rose-200">
+                  1. Respirazione Wim Hof: sì con cautela, NO in piedi o durante i salti
+                </h4>
+              </div>
+              <ul className="space-y-1.5 text-[11px] text-rose-100/90 leading-relaxed list-disc pl-4">
+                <li>
+                  <strong className="text-white">Perché non insieme ai salti:</strong> i cicli di
+                  iperventilazione controllata seguiti da ritenzione abbassano la CO₂ e possono dare
+                  capogiri, formicolii o calo temporaneo di pressione/coscienza. Farli mentre salti
+                  (o appena prima di metterti in piedi) aumenta il rischio di sbandare o cadere.
+                </li>
+                <li>
+                  <strong className="text-white">Come usarla in sicurezza (se vuoi farla):</strong>{' '}
+                  sempre seduto o sdraiato (mai in acqua, mai in piedi, mai durante l’esercizio),
+                  prima di alzarti del tutto. Se ti dà testa leggera o fastidio, meglio una
+                  respirazione lenta e nasale (inspirazione dal naso, espirazione un po’ più lunga)
+                  che alza comunque l’allerta senza “stordirti”.
+                </li>
+              </ul>
+            </div>
+
+            {/* 2. Cosa fare per luce, acqua, calore ed energia */}
             <div className="space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300 px-0.5">
+                2. Luce, respiri, acqua, calore ed energia (30–90 s)
+              </div>
               {PRE_ACTIVATION_STEPS.map((step) => {
                 const Icon = step.icon;
                 const isDone = Boolean(checkedPre[step.id]);
@@ -456,105 +512,35 @@ export const MorningRoutineSection: React.FC<MorningRoutineSectionProps> = ({
               })}
             </div>
 
-            {/* Sequenza completa */}
+            {/* 3. Ordine consigliato prima di collo, stretching e schiena */}
             <div className="p-3.5 rounded-2xl bg-cyan-950/25 border border-cyan-400/30 space-y-2">
               <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                Sequenza completa (ordine corretto)
+                3. Ordine consigliato prima di collo, stretching e schiena
               </div>
-              <div className="space-y-1.5 text-[11px] text-gray-200">
+              <div className="space-y-1.5 text-[11px] text-gray-200 leading-relaxed">
                 <div className="flex items-start gap-2">
                   <span className="font-mono font-black text-amber-300 shrink-0">0.</span>
                   <span>
-                    <strong className="text-white">Pre-attivazione:</strong> luce + acqua + respiri
-                    (seduto/fermo).
+                    <strong className="text-white">A letto / seduto (1–2 min):</strong> luce +
+                    eventuale respirazione (se fai Wim Hof, resta seduto/sdraiato e aspetta qualche
+                    secondo prima di alzarti).
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
                   <span className="font-mono font-black text-[#00FFD1] shrink-0">1.</span>
                   <span>
-                    <strong className="text-white">2 min attivazione:</strong> squat parziali →
-                    micro-saltelli → marcia + circonduzioni → micro-saltelli → inchworm corto /
-                    aperture toraciche.
+                    <strong className="text-white">In piedi (1–2 min):</strong> acqua + frizione +
+                    marcia/oscillazioni + sequenza da 2:00 (pochi saltelli leggeri solo se la
+                    schiena è ok).
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
                   <span className="font-mono font-black text-sky-300 shrink-0">2.</span>
                   <span>
-                    <strong className="text-white">Postura, collo e stretching:</strong> isometrie,
-                    controllo e allungamenti.
+                    <strong className="text-white">Subito dopo:</strong> postura collo, stretching e
+                    schiena (così i tessuti sono già più caldi e reattivi).
                   </span>
                 </div>
-              </div>
-            </div>
-
-            {/* Nota di sicurezza */}
-            <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-400/30 flex items-start gap-2.5">
-              <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
-              <p className="text-[11px] text-rose-100/90 leading-relaxed">
-                <strong className="text-rose-200">Nota di sicurezza:</strong> se fai respiri più
-                intensi o cicli tipo Wim Hof, tienili sempre separati dalla fase in piedi e dai
-                movimenti dinamici, così eviti capogiri o cali di pressione.
-              </p>
-            </div>
-
-            {/* Spiegazione blocco iniziale vs rafforzare */}
-            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">
-              <div className="flex items-start gap-2">
-                <Info className="w-4 h-4 text-[#00FFD1] shrink-0 mt-0.5" />
-                <p className="text-[11px] font-semibold text-gray-100 leading-relaxed">
-                  No, la scheda pre-attivazione (luce, acqua e respiri) non rafforza i muscoli.
-                  Serve solo a preparare il terreno prima di alzarti e partire con i 2 minuti.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 pt-1 border-t border-white/10">
-                <div className="space-y-1">
-                  <h4 className="text-[11px] font-extrabold text-amber-200">
-                    Cosa fa davvero quel blocco iniziale
-                  </h4>
-                  <ul className="space-y-1 text-[11px] text-gray-300 leading-relaxed list-disc pl-4">
-                    <li>
-                      <strong className="text-white">Luce:</strong> avvia il segnale di veglia
-                      (cortisolo mattutino) e riduce l’inerzia del sonno.
-                    </li>
-                    <li>
-                      <strong className="text-white">Acqua:</strong> reidrata un minimo e aiuta la
-                      circolazione/pressione dopo la notte.
-                    </li>
-                    <li>
-                      <strong className="text-white">Respiri lenti:</strong> calma il sistema
-                      nervoso e stabilizza il ritmo prima di passare in piedi (evitando cali di
-                      pressione o capogiri).
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="space-y-1">
-                  <h4 className="text-[11px] font-extrabold text-[#00FFD1]">
-                    E il “rafforzare” dov’è?
-                  </h4>
-                  <ul className="space-y-1 text-[11px] text-gray-300 leading-relaxed list-disc pl-4">
-                    <li>
-                      <strong className="text-white">Nei 2 minuti di attivazione:</strong>{' '}
-                      micro-miglioramenti di resistenza tendinea, coordinazione e controllo (non
-                      forza massimale né massa).
-                    </li>
-                    <li>
-                      <strong className="text-white">Nella fase di postura e isometrie dopo:</strong>{' '}
-                      lì alleni il controllo e la tenuta (stabilizzatori profondi, tronco, collo e
-                      schiena), non l’ipertrofia.
-                    </li>
-                    <li>
-                      <strong className="text-white">In palestra (Lun, Mer, Ven):</strong> è lì che
-                      costruisci davvero forza e ipertrofia con carichi progressivi.
-                    </li>
-                  </ul>
-                </div>
-
-                <p className="text-[11px] text-cyan-100/90 leading-relaxed pt-1 border-t border-white/10">
-                  Quel blocco iniziale non ti fa “mettere muscolo”, ma ti evita di partire a freddo
-                  e ti fa rendere meglio sia nella postura che nel resto della giornata.
-                </p>
               </div>
             </div>
           </section>
