@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Droplets,
@@ -208,6 +209,7 @@ export const MorningRoutineSection: React.FC<MorningRoutineSectionProps> = ({
 }) => {
   const [checkedPre, setCheckedPre] = useState<Record<string, boolean>>({});
   const [isNotesOpen, setIsNotesOpen] = useState(false);
+  const [isWimHofOpen, setIsWimHofOpen] = useState(false);
   const [activeNoteTab, setActiveNoteTab] = useState<'note1' | 'note2'>('note1');
   const [zoomedIndex, setZoomedIndex] = useState<number | null>(null);
   const [dragOffsetX, setDragOffsetX] = useState(0);
@@ -431,41 +433,10 @@ export const MorningRoutineSection: React.FC<MorningRoutineSectionProps> = ({
               </span>
             </div>
 
-            <p className="text-[11px] text-gray-200 leading-relaxed bg-white/[0.03] border border-white/10 rounded-2xl p-3">
-              Spezzare l’inerzia e il freddo del mattino con un paio di minuti di “accensione” ha
-              senso, ma non mescolare saltelli e respirazione Wim Hof nello stesso momento — tieni
-              le due fasi separate seguendo questo ordine unico.
-            </p>
-
-            {/* Respirazione Wim Hof: cautela di sicurezza */}
-            <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-400/35 space-y-2">
-              <div className="flex items-start gap-2">
-                <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
-                <h4 className="text-[11px] font-black text-rose-200">
-                  1. Respirazione Wim Hof: sì con cautela, NO in piedi o durante i salti
-                </h4>
-              </div>
-              <ul className="space-y-1.5 text-[11px] text-rose-100/90 leading-relaxed list-disc pl-4">
-                <li>
-                  <strong className="text-white">Perché non insieme ai salti:</strong> i cicli di
-                  iperventilazione controllata seguiti da ritenzione abbassano la CO₂ e possono dare
-                  capogiri, formicolii o calo temporaneo di pressione/coscienza. Farli mentre salti
-                  (o appena prima di metterti in piedi) aumenta il rischio di sbandare o cadere.
-                </li>
-                <li>
-                  <strong className="text-white">Come usarla in sicurezza (se vuoi farla):</strong>{' '}
-                  sempre seduto o sdraiato (mai in acqua, mai in piedi, mai durante l’esercizio),
-                  prima di alzarti del tutto. Se ti dà testa leggera o fastidio, meglio una
-                  respirazione lenta e nasale (inspirazione dal naso, espirazione un po’ più lunga)
-                  che alza comunque l’allerta senza “stordirti”.
-                </li>
-              </ul>
-            </div>
-
-            {/* 2. Cosa fare per luce, acqua, calore ed energia */}
+            {/* 1. Cosa fare per luce, acqua, calore ed energia */}
             <div className="space-y-2">
               <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300 px-0.5">
-                2. Luce, respiri, acqua, calore ed energia (30–90 s)
+                1. Luce, respiri, acqua, calore ed energia (30–90 s)
               </div>
               {PRE_ACTIVATION_STEPS.map((step) => {
                 const Icon = step.icon;
@@ -512,10 +483,10 @@ export const MorningRoutineSection: React.FC<MorningRoutineSectionProps> = ({
               })}
             </div>
 
-            {/* 3. Ordine consigliato prima di collo, stretching e schiena */}
+            {/* 2. Ordine consigliato prima di collo, stretching e schiena */}
             <div className="p-3.5 rounded-2xl bg-cyan-950/25 border border-cyan-400/30 space-y-2">
               <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                3. Ordine consigliato prima di collo, stretching e schiena
+                2. Ordine consigliato prima di collo, stretching e schiena
               </div>
               <div className="space-y-1.5 text-[11px] text-gray-200 leading-relaxed">
                 <div className="flex items-start gap-2">
@@ -542,6 +513,61 @@ export const MorningRoutineSection: React.FC<MorningRoutineSectionProps> = ({
                   </span>
                 </div>
               </div>
+            </div>
+
+            {/* Compact Expandable Safety Box: Wim Hof & saltelli (right before exercises) */}
+            <div className="rounded-2xl bg-rose-500/10 border border-rose-400/35 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setIsWimHofOpen((open) => !open)}
+                aria-expanded={isWimHofOpen}
+                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-rose-500/10 transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0" />
+                  <span className="text-[11px] font-black text-rose-200 truncate">
+                    Cautela Wim Hof &amp; saltelli · tocca per aprire
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-rose-300 shrink-0 transition-transform duration-200 ${
+                    isWimHofOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {isWimHofOpen && (
+                <div className="px-3.5 pb-3.5 pt-2 border-t border-rose-400/20 space-y-2.5 text-[11px] text-rose-100/90 leading-relaxed">
+                  <p className="text-gray-200">
+                    Spezzare l’inerzia e il freddo del mattino con un paio di minuti di “accensione”
+                    ha senso, ma non mescolare saltelli e respirazione Wim Hof nello stesso momento —
+                    tieni le due fasi separate seguendo questo ordine unico.
+                  </p>
+                  <div className="space-y-1.5">
+                    <h4 className="font-black text-rose-200">
+                      1. Respirazione Wim Hof: sì con cautela, NO in piedi o durante i salti
+                    </h4>
+                    <ul className="space-y-1.5 list-disc pl-4">
+                      <li>
+                        <strong className="text-white">Perché non insieme ai salti:</strong> i cicli
+                        di iperventilazione controllata seguiti da ritenzione abbassano la CO₂ e
+                        possono dare capogiri, formicolii o calo temporaneo di pressione/coscienza.
+                        Farli mentre salti (o appena prima di metterti in piedi) aumenta il rischio
+                        di sbandare o cadere.
+                      </li>
+                      <li>
+                        <strong className="text-white">
+                          Come usarla in sicurezza (se vuoi farla):
+                        </strong>{' '}
+                        sempre seduto o sdraiato (mai in acqua, mai in piedi, mai durante
+                        l’esercizio), prima di alzarti del tutto. Se ti dà testa leggera o fastidio,
+                        meglio una respirazione lenta e nasale (inspirazione dal naso, espirazione
+                        un po’ più lunga) che alza comunque l’allerta senza “stordirti”.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 
