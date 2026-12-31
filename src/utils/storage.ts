@@ -55,6 +55,22 @@ export const INITIAL_CHECKLIST: ChecklistItem[] = [
     completed: false,
     isOptional: true,
     accent: 'cyan'
+  },
+  {
+    id: 'h_read_10_pages',
+    title: 'Leggere almeno 10 pagine',
+    subtitle: 'Lettura quotidiana (libro o testo)',
+    category: 'routine',
+    completed: false
+  },
+  {
+    id: 'h_english_immersion',
+    title: 'Inglese (video, lettura, ecc.)',
+    subtitle: 'Guardare video, leggere libri e contenuti in lingua inglese',
+    category: 'routine',
+    completed: false,
+    isOptional: true,
+    accent: 'cyan'
   }
 ];
 

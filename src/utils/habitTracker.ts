@@ -126,7 +126,9 @@ export interface DayCompletionStats {
 }
 
 export function isOptionalHabit(habit: ChecklistItem): boolean {
-  return Boolean(habit.isOptional || habit.id === 'h_cold_shower');
+  return Boolean(
+    habit.isOptional || habit.id === 'h_cold_shower' || habit.id === 'h_english_immersion'
+  );
 }
 
 export function getDayCompletionStats(
@@ -465,6 +467,41 @@ export function normalizeChecklistBuiltInHabits(
     synced.splice(gymIdx + 1, 0, coldShowerHabit);
   } else {
     synced.push(coldShowerHabit);
+  }
+
+  // 5. Leggere almeno 10 pagine — subito dopo Doccia fredda / Palestra
+  const readHabit = extractOrCreate('h_read_10_pages', {
+    id: 'h_read_10_pages',
+    title: 'Leggere almeno 10 pagine',
+    subtitle: 'Lettura quotidiana (libro o testo)',
+    category: 'routine'
+  });
+  const coldShowerIdx = synced.findIndex((item) => item.id === 'h_cold_shower');
+  const gymAfterIdx = synced.findIndex((item) => item.id === 'h_gym');
+  if (coldShowerIdx !== -1) {
+    synced.splice(coldShowerIdx + 1, 0, readHabit);
+  } else if (gymAfterIdx !== -1) {
+    synced.splice(gymAfterIdx + 1, 0, readHabit);
+  } else {
+    synced.push(readHabit);
+  }
+
+  // 6. Inglese (video, lettura, ecc.) — piccolo extra opzionale subito sotto Leggere almeno 10 pagine
+  const englishHabit = extractOrCreate('h_english_immersion', {
+    id: 'h_english_immersion',
+    title: 'Inglese (video, lettura, ecc.)',
+    subtitle: 'Guardare video, leggere libri e contenuti in lingua inglese',
+    category: 'routine',
+    isOptional: true,
+    accent: 'cyan'
+  });
+  englishHabit.isOptional = true;
+  englishHabit.accent = 'cyan';
+  const readIdx = synced.findIndex((item) => item.id === 'h_read_10_pages');
+  if (readIdx !== -1) {
+    synced.splice(readIdx + 1, 0, englishHabit);
+  } else {
+    synced.push(englishHabit);
   }
 
   return synced;

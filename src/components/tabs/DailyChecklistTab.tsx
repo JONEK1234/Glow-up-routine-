@@ -36,7 +36,9 @@ import {
   Activity,
   Snowflake,
   Target,
-  ShowerHead
+  ShowerHead,
+  BookOpen,
+  Languages
 } from 'lucide-react';
 
 type ChecklistSubView = 'oggi' | 'mensile' | 'annuale' | 'cura';
@@ -50,6 +52,12 @@ function getHabitIcon(habit: ChecklistItem) {
   }
   if (habit.id === 'h_cold_shower') {
     return <ShowerHead className="w-4 h-4 text-cyan-300 shrink-0" />;
+  }
+  if (habit.id === 'h_read_10_pages') {
+    return <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />;
+  }
+  if (habit.id === 'h_english_immersion') {
+    return <Languages className="w-3.5 h-3.5 text-cyan-300 shrink-0" />;
   }
   switch (habit.category) {
     case 'sleep':
@@ -461,8 +469,65 @@ export const DailyChecklistTab: React.FC = () => {
             {items.map((item) => {
               const isScheduledToday = isHabitScheduledForIso(item, activeDateIso);
               const isGym = Boolean(item.activeDaysOfWeek && item.activeDaysOfWeek.length > 0);
-              const isOptional = Boolean(item.isOptional || item.id === 'h_cold_shower');
+              const isEnglishMini = item.id === 'h_english_immersion';
+              const isOptional = Boolean(
+                item.isOptional || item.id === 'h_cold_shower' || isEnglishMini
+              );
               const isChecked = isScheduledToday && Boolean(activeDateRecord[item.id]);
+
+              // Special ultra-compact mini extra row tucked right under "Leggere almeno 10 pagine"
+              if (isEnglishMini) {
+                return (
+                  <div key={item.id} className="pl-5 -mt-1">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleToggleHabit(activeDateIso, item.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleToggleHabit(activeDateIso, item.id);
+                        }
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 select-none active:scale-[0.99] ${
+                        isChecked
+                          ? 'bg-cyan-500/15 border-cyan-400/50 text-white'
+                          : 'bg-[#121922]/90 border-cyan-500/20 text-gray-200 hover:border-cyan-400/45'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all shrink-0 ${
+                            isChecked
+                              ? 'bg-cyan-500 border-cyan-300 text-white'
+                              : 'border-cyan-400/50 bg-cyan-950/30'
+                          }`}
+                        >
+                          {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                        </div>
+                        <Languages className="w-3 h-3 text-cyan-300 shrink-0" />
+                        <div className="min-w-0">
+                          <span
+                            className={`text-[11px] font-bold block truncate leading-tight ${
+                              isChecked ? 'text-cyan-200' : 'text-gray-200'
+                            }`}
+                          >
+                            {item.title}
+                          </span>
+                          <span className="text-[10px] text-gray-400 block truncate leading-tight">
+                            {isChecked && isViewingToday && item.timeCompleted
+                              ? `Completato alle ${item.timeCompleted} (Extra)`
+                              : item.subtitle}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-[9px] font-semibold text-cyan-300/80 shrink-0">
+                        Extra
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
 
               // Special disabled appearance for Palestra on Tue/Thu/Sat/Sun
               if (isGym && !isScheduledToday) {
