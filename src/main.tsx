@@ -11,35 +11,38 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// Register Workbox PWA Service Worker for full offline shell + runtime caching
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+const runIdleOfflineSetup = () => {
+  void requestPersistentStorageSafe();
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    const scheduleWarm = () => {
+      void warmOfflineAssets();
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      win.requestIdleCallback(scheduleWarm, { timeout: 4000 });
+    } else {
+      globalThis.setTimeout(scheduleWarm, 2500);
+    }
+  }
+};
+
+// Register Workbox PWA Service Worker in production (in dev, vite-plugin-pwa handles registration)
+if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
     registerSW({
       immediate: true,
       onRegisteredSW() {
-        // Request persistent storage & warm core local images silently when idle & online
-        void requestPersistentStorageSafe();
-        if (navigator.onLine) {
-          const scheduleWarm = () => {
-            void warmOfflineAssets();
-          };
-          const win = window as Window & {
-            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
-          };
-          if (typeof win.requestIdleCallback === 'function') {
-            win.requestIdleCallback(scheduleWarm, { timeout: 4000 });
-          } else {
-            globalThis.setTimeout(scheduleWarm, 2500);
-          }
-        }
+        runIdleOfflineSetup();
       },
       onRegisterError() {
         // Ignore registration error inside restricted iframe environments
       }
     });
   } catch {
-    // Graceful fallback if service worker registration is blocked
+    runIdleOfflineSetup();
   }
-} else {
-  void requestPersistentStorageSafe();
+} else if (typeof window !== 'undefined') {
+  runIdleOfflineSetup();
 }
