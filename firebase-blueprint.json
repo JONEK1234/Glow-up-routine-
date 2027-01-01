@@ -117,6 +117,10 @@
           "type": "object",
           "description": "Occasional step-lap calculator target, block counter, lap duration in seconds, active lap count, and saved named lap presets."
         },
+        "sleepLog": {
+          "type": "object",
+          "description": "Daily sleep tracker target (default 480 min) and per-ISO-date sleep entries (sleepStartMs, wakeAtMs, durationMinutes, auto/manual flags, updatedAtMs)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -406,6 +410,10 @@
         "stepLaps": {
           "type": "object",
           "description": "Occasional step-lap calculator target, block counter, lap duration in seconds, active lap count, and saved named lap presets."
+        },
+        "sleepLog": {
+          "type": "object",
+          "description": "Daily sleep tracker target (default 480 min) and per-ISO-date sleep entries (sleepStartMs, wakeAtMs, durationMinutes, auto/manual flags, updatedAtMs)."
         },
         "createdAt": {
           "type": "string",

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { ChecklistItem, HabitHistoryMap, StepLapsState } from '../../types';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { ChecklistItem, HabitHistoryMap, SleepEntry, SleepLogState, StepLapsState } from '../../types';
 import { storageHelper } from '../../utils/storage';
 import { notifyAppDataUpdated } from '../../utils/fullAppBackup';
 import {
@@ -10,10 +10,12 @@ import {
   getDayCompletionStats,
   calculateConsecutiveStreak
 } from '../../utils/habitTracker';
+import { formatClockFromMs, formatDurationHm } from '../../utils/sleepTracker';
 import { ChecklistMonthlySection } from './ChecklistMonthlySection';
 import { ChecklistAnnualSection } from './ChecklistAnnualSection';
 import { ChecklistCuraSection } from './ChecklistCuraSection';
 import { StepLapsCalculatorModal } from './StepLapsCalculatorModal';
+import { SleepTrackerModal } from './SleepTrackerModal';
 import {
   CheckSquare,
   Plus,
@@ -100,6 +102,11 @@ export const DailyChecklistTab: React.FC = () => {
   const [stepLapsState, setStepLapsState] = useState<StepLapsState>(() =>
     storageHelper.getStepLapsState()
   );
+  const [showSleepModal, setShowSleepModal] = useState(false);
+  const [sleepLog, setSleepLog] = useState<SleepLogState>(() => storageHelper.getSleepLog());
+  const [isHoldingSleep, setIsHoldingSleep] = useState(false);
+  const sleepHoldTimerRef = useRef<number | null>(null);
+  const sleepLongPressFiredRef = useRef(false);
 
   // Sync if backup restored externally
   useEffect(() => {
@@ -108,6 +115,7 @@ export const DailyChecklistTab: React.FC = () => {
       setHistory(storageHelper.getHabitHistory());
       setRoutineStartIso(storageHelper.getChecklistRoutineStartDate());
       setStepLapsState(storageHelper.getStepLapsState());
+      setSleepLog(storageHelper.getSleepLog());
     };
     window.addEventListener('glowup-data-restored', syncAll);
     window.addEventListener('storage', syncAll);
@@ -240,6 +248,87 @@ export const DailyChecklistTab: React.FC = () => {
   const handleJumpToDayFromOverview = (dateIso: string) => {
     setActiveDateIso(dateIso);
     setSubView('oggi');
+  };
+
+  const cancelSleepHold = () => {
+    if (sleepHoldTimerRef.current !== null) {
+      window.clearTimeout(sleepHoldTimerRef.current);
+      sleepHoldTimerRef.current = null;
+    }
+    setIsHoldingSleep(false);
+  };
+
+  const handleSleepPointerDown = () => {
+    cancelSleepHold();
+    sleepLongPressFiredRef.current = false;
+    setIsHoldingSleep(true);
+    sleepHoldTimerRef.current = window.setTimeout(() => {
+      sleepHoldTimerRef.current = null;
+      sleepLongPressFiredRef.current = true;
+      setIsHoldingSleep(false);
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // ignore vibration errors
+      }
+      setShowSleepModal(true);
+    }, 420);
+  };
+
+  const applySleepCheckmarkForDate = (dateIso: string, shouldBeChecked: boolean) => {
+    const currentDayRecord = history[dateIso] || {};
+    const nextDayRecord = { ...currentDayRecord, h_sleep: shouldBeChecked };
+    const nextHistory: HabitHistoryMap = { ...history, [dateIso]: nextDayRecord };
+    setHistory(nextHistory);
+
+    let nextItems = items;
+    if (dateIso === todayIso) {
+      const nowTime = new Date().toLocaleTimeString('it-IT', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      nextItems = items.map((i) =>
+        i.id === 'h_sleep'
+          ? {
+              ...i,
+              completed: shouldBeChecked,
+              timeCompleted: shouldBeChecked ? nowTime : undefined
+            }
+          : i
+      );
+      setItems(nextItems);
+    }
+
+    persistChecklistMutation(nextHistory, nextItems, {
+      saveHistory: true,
+      saveItems: dateIso === todayIso
+    });
+  };
+
+  const handleSaveSleepEntry = (entry: SleepEntry) => {
+    const nextSleepLog: SleepLogState = {
+      ...sleepLog,
+      entries: {
+        ...sleepLog.entries,
+        [entry.dateIso]: entry
+      }
+    };
+    setSleepLog(nextSleepLog);
+    storageHelper.saveSleepLog(nextSleepLog);
+    // Auto-check/uncheck h_sleep based on 8h goal (or configured target)
+    applySleepCheckmarkForDate(entry.dateIso, entry.durationMinutes >= nextSleepLog.targetMinutes);
+  };
+
+  const handleDeleteSleepEntry = (dateIso: string) => {
+    const nextEntries = { ...sleepLog.entries };
+    delete nextEntries[dateIso];
+    const nextSleepLog: SleepLogState = {
+      ...sleepLog,
+      entries: nextEntries
+    };
+    setSleepLog(nextSleepLog);
+    storageHelper.saveSleepLog(nextSleepLog);
+    notifyAppDataUpdated();
   };
 
   const activeDayStats = useMemo(
@@ -401,7 +490,7 @@ export const DailyChecklistTab: React.FC = () => {
                 </div>
                 {activeDayStats.optionalCompletedCount > 0 && (
                   <div className="text-[11px] font-semibold text-cyan-300">
-                    Include +{activeDayStats.optionalCompletedCount} extra (Doccia fredda)
+                    Include +{activeDayStats.optionalCompletedCount} extra
                   </div>
                 )}
                 <button
@@ -560,12 +649,26 @@ export const DailyChecklistTab: React.FC = () => {
                 );
               }
 
+              const isSleep = item.id === 'h_sleep';
+              const activeSleepEntry = isSleep ? sleepLog.entries[activeDateIso] : undefined;
+
               return (
                 <div
                   key={item.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => handleToggleHabit(activeDateIso, item.id)}
+                  onPointerDown={isSleep ? handleSleepPointerDown : undefined}
+                  onPointerUp={isSleep ? cancelSleepHold : undefined}
+                  onPointerLeave={isSleep ? cancelSleepHold : undefined}
+                  onPointerCancel={isSleep ? cancelSleepHold : undefined}
+                  onContextMenu={isSleep ? (e) => e.preventDefault() : undefined}
+                  onClick={() => {
+                    if (isSleep && sleepLongPressFiredRef.current) {
+                      sleepLongPressFiredRef.current = false;
+                      return;
+                    }
+                    handleToggleHabit(activeDateIso, item.id);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
@@ -573,7 +676,9 @@ export const DailyChecklistTab: React.FC = () => {
                     }
                   }}
                   className={`min-h-[58px] p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 select-none active:scale-[0.99] ${
-                    isGym
+                    isSleep && isHoldingSleep
+                      ? 'bg-indigo-500/25 border-indigo-400/70 scale-[0.98]'
+                      : isGym
                       ? isChecked
                         ? 'bg-blue-600/20 border-blue-400/60 text-white'
                         : 'bg-blue-950/35 border-blue-500/45 text-white hover:border-blue-400'
@@ -630,6 +735,22 @@ export const DailyChecklistTab: React.FC = () => {
                             ? 'Palestra completata (Lun · Mer · Ven)'
                             : 'Valido oggi (Lun · Mer · Ven) — se non spunti = non andato'}
                         </span>
+                      ) : isSleep ? (
+                        <span
+                          className={`text-[11px] block mt-0.5 truncate tabular-nums ${
+                            activeSleepEntry
+                              ? activeSleepEntry.durationMinutes >= sleepLog.targetMinutes
+                                ? 'text-emerald-300 font-medium'
+                                : 'text-amber-300'
+                              : 'text-gray-400'
+                          }`}
+                        >
+                          {activeSleepEntry
+                            ? `${formatDurationHm(activeSleepEntry.durationMinutes)} (${formatClockFromMs(
+                                activeSleepEntry.sleepStartMs
+                              )}→${formatClockFromMs(activeSleepEntry.wakeAtMs)}) · tieni premuto`
+                            : 'Tieni premuto per Log del sonno'}
+                        </span>
                       ) : (
                         item.subtitle && (
                           <span className="text-[11px] text-gray-400 block mt-0.5 truncate">
@@ -641,6 +762,12 @@ export const DailyChecklistTab: React.FC = () => {
                       )}
                     </div>
                   </div>
+
+                  {isSleep && activeSleepEntry && (
+                    <span className="text-[10px] font-bold text-indigo-300 shrink-0 tabular-nums">
+                      {formatDurationHm(activeSleepEntry.durationMinutes)}
+                    </span>
+                  )}
 
                   {isOptional && !item.isCustom && (
                     <span className="text-[10px] font-semibold text-cyan-300/80 shrink-0">
@@ -733,6 +860,15 @@ export const DailyChecklistTab: React.FC = () => {
         isOpen={showStepLapsModal}
         onClose={() => setShowStepLapsModal(false)}
         onStateChange={setStepLapsState}
+      />
+
+      <SleepTrackerModal
+        isOpen={showSleepModal}
+        onClose={() => setShowSleepModal(false)}
+        sleepLog={sleepLog}
+        initialDateIso={activeDateIso}
+        onSaveEntry={handleSaveSleepEntry}
+        onDeleteEntry={handleDeleteSleepEntry}
       />
     </div>
   );

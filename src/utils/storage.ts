@@ -1,7 +1,8 @@
-import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap, RoutinePlannerState, StepLapPreset, StepLapsState } from '../types';
+import { ChecklistItem, ProgressPhoto, MediaLink, StoreProductVideo, WaterLog, UserNote, PostureComparisonData, HabitHistoryMap, RoutinePlannerState, StepLapPreset, StepLapsState, SleepLogState } from '../types';
 import { DEFAULT_ROUTINE_START_ISO, getTodayLocalIso, normalizeChecklistBuiltInHabits } from './habitTracker';
 import { notifyLocalStorageKeyChanged, refreshLocalStorageHash } from './cloudSync';
 import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
+import { DEFAULT_SLEEP_TARGET_MINUTES, sanitizeSleepLogState } from './sleepTracker';
 
 const STORAGE_KEYS = {
   WATER: 'glowup_water_log_v1',
@@ -19,7 +20,9 @@ const STORAGE_KEYS = {
   USER_NOTES: 'glowup_user_notes_v1',
   POSTURE_COMPARISON: 'glowup_posture_comparison_v1',
   ROUTINE_PLANNER: 'glowup_routine_planner_v1',
-  STEP_LAPS: 'glowup_step_laps_v1'
+  STEP_LAPS: 'glowup_step_laps_v1',
+  SLEEP_LOG: 'glowup_sleep_log_v1',
+  SLEEP_LAST_SEEN: 'glowup_sleep_last_seen_v1'
 };
 
 export const DEFAULT_STEP_LAP_PRESETS: StepLapPreset[] = [
@@ -567,6 +570,49 @@ export const storageHelper = {
       localStorage.setItem(STORAGE_KEYS.STEP_LAPS, JSON.stringify(state));
       notifyLocalStorageKeyChanged('STEP_LAPS', STORAGE_KEYS.STEP_LAPS);
     } catch (e) {}
+  },
+
+  // Log del Sonno (Sincronizzato)
+  getSleepLog: (): SleepLogState => {
+    const fallback: SleepLogState = {
+      targetMinutes: DEFAULT_SLEEP_TARGET_MINUTES,
+      entries: {}
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.SLEEP_LOG);
+      if (!raw) return fallback;
+      return sanitizeSleepLogState(JSON.parse(raw));
+    } catch (e) {
+      return fallback;
+    }
+  },
+
+  saveSleepLog: (state: SleepLogState) => {
+    try {
+      const clean = sanitizeSleepLogState(state);
+      localStorage.setItem(STORAGE_KEYS.SLEEP_LOG, JSON.stringify(clean));
+      notifyLocalStorageKeyChanged('SLEEP_LOG', STORAGE_KEYS.SLEEP_LOG);
+    } catch (e) {}
+  },
+
+  // Timestamp locale dell'ultima attività nell'app (solo locale per non sprecare scritture cloud)
+  getSleepLastSeenMs: (): number | null => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.SLEEP_LAST_SEEN);
+      if (!raw) return null;
+      const num = Number(raw);
+      return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  setSleepLastSeenMs: (epochMs: number) => {
+    try {
+      if (Number.isFinite(epochMs) && epochMs > 0) {
+        localStorage.setItem(STORAGE_KEYS.SLEEP_LAST_SEEN, String(Math.round(epochMs)));
+      }
+    } catch {}
   }
 };
 

@@ -260,3 +260,23 @@ export interface StepLapsState {
   presets: StepLapPreset[];
 }
 
+export interface SleepEntry {
+  dateIso: string;
+  /** Epoch ms di quando sei andato a dormire (es. ultima apertura app la sera/notte o orario impostato). */
+  sleepStartMs: number;
+  /** Epoch ms della sveglia (es. prima apertura app al mattino o orario impostato). */
+  wakeAtMs: number;
+  /** Durata in minuti calcolata (0..1440). */
+  durationMinutes: number;
+  /** true se rilevato automaticamente dall'app. */
+  isAutoDetected: boolean;
+  /** true se l'orario è stato modificato o inserito manualmente. */
+  isManual: boolean;
+  /** Ultimo aggiornamento in epoch ms per il merge multi-dispositivo. */
+  updatedAtMs: number;
+}
+
+export interface SleepLogState {
+  targetMinutes: number;
+  entries: Record<string, SleepEntry>;
+}

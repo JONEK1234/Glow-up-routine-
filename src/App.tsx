@@ -28,6 +28,8 @@ import {
   getBlockTargetSlot
 } from './data/weeklyRoutineData';
 import { getTodayLocalIso } from './utils/habitTracker';
+import { detectOvernightSleepCandidate } from './utils/sleepTracker';
+import { notifyAppDataUpdated } from './utils/fullAppBackup';
 import { Clock, Moon, Pause, Play, Timer } from 'lucide-react';
 
 export default function App() {
@@ -63,6 +65,85 @@ export default function App() {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(id);
+  }, []);
+
+  // Automatic sleep detection from last app open/activity timestamp (local-only heartbeat -> zero quota waste)
+  useEffect(() => {
+    const checkSleepAndTouchLastSeen = (allowDetect: boolean) => {
+      const now = Date.now();
+      if (allowDetect) {
+        const prevSeen = storageHelper.getSleepLastSeenMs();
+        const sleepLog = storageHelper.getSleepLog();
+        const currentTodayIso = getTodayLocalIso();
+        const candidate = detectOvernightSleepCandidate(
+          prevSeen,
+          now,
+          sleepLog.entries[currentTodayIso],
+          currentTodayIso
+        );
+        if (candidate) {
+          const nextSleepLog = {
+            ...sleepLog,
+            entries: {
+              ...sleepLog.entries,
+              [currentTodayIso]: candidate
+            }
+          };
+          storageHelper.saveSleepLog(nextSleepLog);
+
+          const meetsTarget = candidate.durationMinutes >= sleepLog.targetMinutes;
+          if (meetsTarget) {
+            const history = storageHelper.getHabitHistory();
+            const todayRecord = history[currentTodayIso] || {};
+            if (!todayRecord.h_sleep) {
+              const nextHistory = {
+                ...history,
+                [currentTodayIso]: {
+                  ...todayRecord,
+                  h_sleep: true
+                }
+              };
+              storageHelper.saveHabitHistory(nextHistory);
+
+              const checklist = storageHelper.getChecklist();
+              const nextItems = checklist.items.map((item) =>
+                item.id === 'h_sleep' ? { ...item, completed: true } : item
+              );
+              storageHelper.saveChecklist(nextItems);
+            }
+          }
+          notifyAppDataUpdated();
+        }
+      }
+      storageHelper.setSleepLastSeenMs(now);
+    };
+
+    checkSleepAndTouchLastSeen(true);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkSleepAndTouchLastSeen(true);
+      } else {
+        checkSleepAndTouchLastSeen(false);
+      }
+    };
+    const handlePageHide = () => {
+      storageHelper.setSleepLastSeenMs(Date.now());
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    const heartbeatId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        storageHelper.setSleepLastSeenMs(Date.now());
+      }
+    }, 60000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.clearInterval(heartbeatId);
+    };
   }, []);
 
   // Sync streak & routine planner when remote updates or manual restores arrive

@@ -24,6 +24,7 @@ import {
   ShavingExtraShot,
   ShavingPhotoSlot,
   ShavingSession,
+  SleepLogState,
   StepLapsState,
   UserNote,
   WaterLog
@@ -33,6 +34,7 @@ import {
   getTodayLocalIso,
   normalizeChecklistBuiltInHabits
 } from './habitTracker';
+import { sanitizeSleepLogState } from './sleepTracker';
 import { DEFAULT_FREE_TIME_ACTIVITIES } from '../data/weeklyRoutineData';
 import { notifyAppDataUpdated } from './fullAppBackup';
 
@@ -103,7 +105,8 @@ const APP_DATA_STORAGE_KEYS = {
   USER_NOTES: 'glowup_user_notes_v1',
   POSTURE_COMPARISON: 'glowup_posture_comparison_v1',
   ROUTINE_PLANNER: 'glowup_routine_planner_v1',
-  STEP_LAPS: 'glowup_step_laps_v1'
+  STEP_LAPS: 'glowup_step_laps_v1',
+  SLEEP_LOG: 'glowup_sleep_log_v1'
 };
 
 const APP_STATE_SECTION_ALIASES = [
@@ -120,7 +123,8 @@ const APP_STATE_SECTION_ALIASES = [
   'ORDINE_START_DATE',
   'USER_NOTES',
   'ROUTINE_PLANNER',
-  'STEP_LAPS'
+  'STEP_LAPS',
+  'SLEEP_LOG'
 ] as const;
 
 const POSTURE_SLOT_KEYS = [
@@ -785,7 +789,8 @@ function sanitizeAppStatePayload(raw: Record<string, any>) {
         typeof rawRp.autoTimerEnabled === 'boolean' ? rawRp.autoTimerEnabled : true,
       activeTimer: cleanActiveTimer
     },
-    stepLaps
+    stepLaps,
+    sleepLog: sanitizeSleepLogState(raw.sleepLog)
   };
 }
 
@@ -839,6 +844,10 @@ function buildAppStateFieldsFromLocalStorage() {
     window.localStorage.getItem(APP_DATA_STORAGE_KEYS.STEP_LAPS),
     null
   );
+  const sleepLog = safeJsonParse<SleepLogState | null>(
+    window.localStorage.getItem(APP_DATA_STORAGE_KEYS.SLEEP_LOG),
+    null
+  );
 
   return sanitizeAppStatePayload({
     deviceId: getOrCreateDeviceId(),
@@ -856,7 +865,8 @@ function buildAppStateFieldsFromLocalStorage() {
     storeProducts,
     progressPhotos,
     routinePlanner,
-    stepLaps
+    stepLaps,
+    sleepLog
   });
 }
 
@@ -1006,6 +1016,13 @@ function applyRemoteAppStateToLocalStorage(data: Record<string, any>) {
         window.localStorage.setItem(
           APP_DATA_STORAGE_KEYS.STEP_LAPS,
           JSON.stringify(normalizedSl)
+        );
+      }
+      if (data.sleepLog && typeof data.sleepLog === 'object') {
+        const normalizedSleep = sanitizeSleepLogState(data.sleepLog);
+        window.localStorage.setItem(
+          APP_DATA_STORAGE_KEYS.SLEEP_LOG,
+          JSON.stringify(normalizedSleep)
         );
       }
 
@@ -1225,6 +1242,21 @@ function mergeServerStateWithClientOps(
   }
   if (dirty.STEP_LAPS && incomingClientData.stepLaps) {
     merged.stepLaps = incomingClientData.stepLaps;
+  }
+  if (dirty.SLEEP_LOG && incomingClientData.sleepLog) {
+    const serverSleep = sanitizeSleepLogState(merged.sleepLog);
+    const clientSleep = sanitizeSleepLogState(incomingClientData.sleepLog);
+    const mergedEntries = { ...serverSleep.entries };
+    for (const [dateIso, entry] of Object.entries(clientSleep.entries)) {
+      const existing = mergedEntries[dateIso];
+      if (!existing || entry.updatedAtMs >= existing.updatedAtMs) {
+        mergedEntries[dateIso] = entry;
+      }
+    }
+    merged.sleepLog = sanitizeSleepLogState({
+      targetMinutes: clientSleep.targetMinutes || serverSleep.targetMinutes,
+      entries: mergedEntries
+    });
   }
 
   merged.deviceId = incomingClientData.deviceId;
