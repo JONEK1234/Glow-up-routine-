@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { NavTab, LogEntry, RoutinePlannerState, WeekdayIndex } from './types';
 import { logger } from './utils/logger';
 import { storageHelper } from './utils/storage';
@@ -27,7 +27,7 @@ import {
   formatSecondsClock,
   getBlockTargetSlot
 } from './data/weeklyRoutineData';
-import { getTodayLocalIso } from './utils/habitTracker';
+import { calculateConsecutiveStreak, formatLocalIso } from './utils/habitTracker';
 import { detectOvernightSleepCandidate } from './utils/sleepTracker';
 import { notifyAppDataUpdated } from './utils/fullAppBackup';
 import { Clock, Moon, Pause, Play, Timer } from 'lucide-react';
@@ -59,13 +59,42 @@ export default function App() {
     });
   }, []);
 
-  // Global 1-second clock tick for live schedule tracking & timers
+  const nowDateObj = new Date(nowMs);
+  const todayIso = formatLocalIso(nowDateObj);
+  const prevTodayIsoRef = useRef<string>(todayIso);
+
+  // Global 1-second clock tick for live schedule tracking, timers & offline midnight rollover
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(id);
+    const syncClock = () => setNowMs(Date.now());
+    const id = window.setInterval(syncClock, 1000);
+    window.addEventListener('focus', syncClock);
+    document.addEventListener('visibilitychange', syncClock);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', syncClock);
+      document.removeEventListener('visibilitychange', syncClock);
+    };
   }, []);
+
+  // Automatic local day rollover (works 100% offline whenever crossing midnight or waking next day)
+  useEffect(() => {
+    if (prevTodayIsoRef.current !== todayIso) {
+      prevTodayIsoRef.current = todayIso;
+      const rolledChecklist = storageHelper.getChecklist();
+      const latestHistory = storageHelper.getHabitHistory();
+      const routineStart = storageHelper.getChecklistRoutineStartDate();
+      const nextStreak = calculateConsecutiveStreak(
+        rolledChecklist.items,
+        latestHistory,
+        todayIso,
+        routineStart
+      );
+      storageHelper.saveStreak(Math.max(1, nextStreak));
+      setStreak(Math.max(1, nextStreak));
+      window.dispatchEvent(new CustomEvent('glowup-day-changed', { detail: { todayIso } }));
+      notifyAppDataUpdated();
+    }
+  }, [todayIso]);
 
   // Automatic sleep detection from last app open/activity timestamp (local-only heartbeat -> zero quota waste)
   useEffect(() => {
@@ -74,7 +103,7 @@ export default function App() {
       if (allowDetect) {
         const prevSeen = storageHelper.getSleepLastSeenMs();
         const sleepLog = storageHelper.getSleepLog();
-        const currentTodayIso = getTodayLocalIso();
+        const currentTodayIso = formatLocalIso(new Date(now));
         const candidate = detectOvernightSleepCandidate(
           prevSeen,
           now,
@@ -170,13 +199,13 @@ export default function App() {
     const active = routinePlanner.activeTimer;
     if (!active) return;
 
-    const nowDateObj = new Date(nowMs);
-    const todayIdx = nowDateObj.getDay() as WeekdayIndex;
-    const todayIso = getTodayLocalIso();
+    const tickDateObj = new Date(nowMs);
+    const tickTodayIdx = tickDateObj.getDay() as WeekdayIndex;
+    const tickTodayIso = formatLocalIso(tickDateObj);
     const live = computeLiveDayStatus(
-      WEEKLY_ROUTINE_BY_DAY[todayIdx],
-      nowDateObj,
-      routinePlanner.earlyUnlocks[todayIso]
+      WEEKLY_ROUTINE_BY_DAY[tickTodayIdx],
+      tickDateObj,
+      routinePlanner.earlyUnlocks[tickTodayIso]
     );
 
     // Clear auto_free timer if free time window already ended (e.g. past 21:30)
@@ -224,9 +253,7 @@ export default function App() {
   const floatingTimer = routinePlanner.activeTimer;
   const floatingRemainingSec = getResolvedTimerRemainingSec(floatingTimer, nowMs);
 
-  const nowDateObj = new Date(nowMs);
   const todayIdx = nowDateObj.getDay() as WeekdayIndex;
-  const todayIso = getTodayLocalIso();
   const todayProfile = WEEKLY_ROUTINE_BY_DAY[todayIdx];
   const liveTodayStatus = computeLiveDayStatus(
     todayProfile,

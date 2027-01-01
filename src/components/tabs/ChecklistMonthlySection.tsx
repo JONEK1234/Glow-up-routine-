@@ -28,7 +28,8 @@ export const ChecklistMonthlySection: React.FC<ChecklistMonthlySectionProps> = (
   onToggleCell,
   onSelectDateForTodayView
 }) => {
-  const todayIso = getTodayLocalIso();
+  const [todayIso, setTodayIso] = useState<string>(() => getTodayLocalIso());
+  const prevTodayIsoRef = useRef<string>(todayIso);
   const todayParts = useMemo(() => {
     const [y, m, d] = todayIso.split('-').map((n) => parseInt(n, 10));
     return { year: y, month0: m - 1, day: d };
@@ -39,6 +40,28 @@ export const ChecklistMonthlySection: React.FC<ChecklistMonthlySectionProps> = (
   const [bottomTab, setBottomTab] = useState<BottomSubTab>('chart');
   const [selectedDayIso, setSelectedDayIso] = useState<string>(todayIso);
   const [chartHabitId, setChartHabitId] = useState<string>('all');
+
+  useEffect(() => {
+    const handleDayRollover = () => {
+      const fresh = getTodayLocalIso();
+      if (fresh !== prevTodayIsoRef.current) {
+        const oldIso = prevTodayIsoRef.current;
+        const [oldY, oldM] = oldIso.split('-').map((n) => parseInt(n, 10));
+        const [newY, newM] = fresh.split('-').map((n) => parseInt(n, 10));
+        prevTodayIsoRef.current = fresh;
+        setTodayIso(fresh);
+        setSelectedDayIso((curr) => (curr === oldIso ? fresh : curr));
+        setViewYear((currY) => (currY === oldY && newY !== oldY ? newY : currY));
+        setViewMonth0((currM) => (currM === oldM - 1 && newM - 1 !== oldM - 1 ? newM - 1 : currM));
+      }
+    };
+    window.addEventListener('glowup-day-changed', handleDayRollover);
+    window.addEventListener('glowup-data-restored', handleDayRollover);
+    return () => {
+      window.removeEventListener('glowup-day-changed', handleDayRollover);
+      window.removeEventListener('glowup-data-restored', handleDayRollover);
+    };
+  }, []);
 
   const matrixScrollRef = useRef<HTMLDivElement>(null);
   const chartScrollRef = useRef<HTMLDivElement>(null);

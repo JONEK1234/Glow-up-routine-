@@ -29,6 +29,7 @@ import {
   SyncStatusSnapshot,
   uploadAllNow
 } from '../utils/cloudSync';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderBarProps {
   streak: number;
@@ -51,6 +52,7 @@ function formatSyncDateTime(iso: string | null): string | null {
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
+  const [todayIso, setTodayIso] = useState<string>(() => getTodayIso());
   const [startDate, setStartDate] = useState<string | null>(() => storageHelper.getOrdineStartDate());
   const [showStartModal, setShowStartModal] = useState<boolean>(false);
   const [showInfoModal, setShowInfoModal] = useState<boolean>(false);
@@ -76,41 +78,53 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
     return unsub;
   }, []);
 
-  // Sync start date on same-tab restores, cross-tab storage changes, and prop refresh keys
+  // Sync start date and live local date on restores, cross-tab storage, and offline midnight rollover
   useEffect(() => {
     const syncStartDate = () => {
+      setStartDate(storageHelper.getOrdineStartDate());
+      setTodayIso(getTodayIso());
+    };
+    const handleDayChanged = (ev: Event) => {
+      const nextIso = (ev as CustomEvent<{ todayIso?: string }>).detail?.todayIso;
+      setTodayIso(nextIso || getTodayIso());
       setStartDate(storageHelper.getOrdineStartDate());
     };
     syncStartDate();
     window.addEventListener('storage', syncStartDate);
     window.addEventListener('glowup-data-restored', syncStartDate);
+    window.addEventListener('glowup-day-changed', handleDayChanged);
+    window.addEventListener('focus', syncStartDate);
     return () => {
       window.removeEventListener('storage', syncStartDate);
       window.removeEventListener('glowup-data-restored', syncStartDate);
+      window.removeEventListener('glowup-day-changed', handleDayChanged);
+      window.removeEventListener('focus', syncStartDate);
     };
   }, [dataRefreshKey]);
 
-  // Today formatted text
+  // Today formatted text (updates automatically when todayIso changes offline)
   const todayFormatted = useMemo(() => {
-    return new Date().toLocaleDateString('it-IT', {
+    const parsed = parseLocalDateFromIso(todayIso) || new Date();
+    return parsed.toLocaleDateString('it-IT', {
       weekday: 'short',
       day: 'numeric',
       month: 'short'
     });
-  }, []);
+  }, [todayIso]);
 
   const todayFullText = useMemo(() => {
-    return new Date().toLocaleDateString('it-IT', {
+    const parsed = parseLocalDateFromIso(todayIso) || new Date();
+    return parsed.toLocaleDateString('it-IT', {
       day: 'numeric',
       month: 'long',
       year: 'numeric'
     });
-  }, []);
+  }, [todayIso]);
 
-  // Calculate elapsed days starting from 1D
+  // Calculate elapsed days starting from 1D (recomputed automatically on day rollover)
   const daysElapsed = useMemo(() => {
     return calcDaysElapsedFromIso(startDate);
-  }, [startDate]);
+  }, [startDate, todayIso]);
 
   useEffect(() => {
     if (showInfoModal) {
@@ -279,6 +293,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ dataRefreshKey = 0 }) => {
               <Flame className="w-3.5 h-3.5 text-[#00FFD1] animate-pulse" />
               <span>{daysElapsed}D</span>
             </button>
+
+            {/* INSTALL PWA / OFFLINE BUTTON */}
+            <PWAInstallButton />
 
             {/* START DATE INFO BUTTON */}
             <button

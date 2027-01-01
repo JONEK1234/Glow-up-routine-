@@ -86,7 +86,8 @@ function getHabitIcon(habit: ChecklistItem) {
 }
 
 export const DailyChecklistTab: React.FC = () => {
-  const todayIso = getTodayLocalIso();
+  const [todayIso, setTodayIso] = useState<string>(() => getTodayLocalIso());
+  const prevTodayIsoRef = useRef<string>(todayIso);
 
   const [subView, setSubView] = useState<ChecklistSubView>('oggi');
   const [activeDateIso, setActiveDateIso] = useState<string>(todayIso);
@@ -108,9 +109,16 @@ export const DailyChecklistTab: React.FC = () => {
   const sleepHoldTimerRef = useRef<number | null>(null);
   const sleepLongPressFiredRef = useRef(false);
 
-  // Sync if backup restored externally
+  // Sync if backup restored externally or when offline local clock crosses midnight
   useEffect(() => {
     const syncAll = () => {
+      const freshToday = getTodayLocalIso();
+      if (freshToday !== prevTodayIsoRef.current) {
+        const oldToday = prevTodayIsoRef.current;
+        prevTodayIsoRef.current = freshToday;
+        setTodayIso(freshToday);
+        setActiveDateIso((curr) => (curr === oldToday ? freshToday : curr));
+      }
       setItems(storageHelper.getChecklist().items);
       setHistory(storageHelper.getHabitHistory());
       setRoutineStartIso(storageHelper.getChecklistRoutineStartDate());
@@ -118,9 +126,11 @@ export const DailyChecklistTab: React.FC = () => {
       setSleepLog(storageHelper.getSleepLog());
     };
     window.addEventListener('glowup-data-restored', syncAll);
+    window.addEventListener('glowup-day-changed', syncAll);
     window.addEventListener('storage', syncAll);
     return () => {
       window.removeEventListener('glowup-data-restored', syncAll);
+      window.removeEventListener('glowup-day-changed', syncAll);
       window.removeEventListener('storage', syncAll);
     };
   }, []);

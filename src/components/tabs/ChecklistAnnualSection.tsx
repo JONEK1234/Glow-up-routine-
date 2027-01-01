@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChecklistItem, HabitHistoryMap } from '../../types';
 import {
   DEFAULT_ROUTINE_START_ISO,
@@ -35,7 +35,8 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
   onChangeRoutineStartIso,
   onSelectDateForTodayView
 }) => {
-  const todayIso = getTodayLocalIso();
+  const [todayIso, setTodayIso] = useState<string>(() => getTodayLocalIso());
+  const prevTodayIsoRef = useRef<string>(todayIso);
   const todayParts = parseIsoParts(todayIso) || { year: 2026, month: 12, day: 31 };
   const startParts = parseIsoParts(routineStartIso) || { year: 2026, month: 9, day: 14 };
 
@@ -60,6 +61,24 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
   const [isEditingStart, setIsEditingStart] = useState(false);
   const [draftStartIso, setDraftStartIso] = useState(routineStartIso);
   const [selectedMapDayIso, setSelectedMapDayIso] = useState<string>(todayIso);
+
+  useEffect(() => {
+    const handleDayRollover = () => {
+      const fresh = getTodayLocalIso();
+      if (fresh !== prevTodayIsoRef.current) {
+        const oldIso = prevTodayIsoRef.current;
+        prevTodayIsoRef.current = fresh;
+        setTodayIso(fresh);
+        setSelectedMapDayIso((curr) => (curr === oldIso ? fresh : curr));
+      }
+    };
+    window.addEventListener('glowup-day-changed', handleDayRollover);
+    window.addEventListener('glowup-data-restored', handleDayRollover);
+    return () => {
+      window.removeEventListener('glowup-day-changed', handleDayRollover);
+      window.removeEventListener('glowup-data-restored', handleDayRollover);
+    };
+  }, []);
 
   const periodRange = useMemo(() => {
     if (yearScope === 'all') {

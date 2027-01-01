@@ -27,7 +27,7 @@ import {
   getTargetSlotLabel,
   matchesFreeTimeDayFilter
 } from '../data/weeklyRoutineData';
-import { getTodayLocalIso } from '../utils/habitTracker';
+import { formatLocalIso, getTodayLocalIso } from '../utils/habitTracker';
 import {
   X,
   Clock,
@@ -149,11 +149,20 @@ export const WeeklyRoutineOverlay: React.FC<WeeklyRoutineOverlayProps> = ({
 }) => {
   const nowDate = useMemo(() => new Date(nowMs), [nowMs]);
   const todayIndex = nowDate.getDay() as WeekdayIndex;
-  const todayIso = getTodayLocalIso();
+  const todayIso = formatLocalIso(nowDate);
+  const prevTodayIndexRef = useRef<WeekdayIndex>(todayIndex);
 
   const [selectedDay, setSelectedDay] = useState<WeekdayIndex>(todayIndex);
   const [sectionTab, setSectionTab] = useState<OverlaySectionTab>('day');
   const [slotFilter, setSlotFilter] = useState<SlotFilterValue>('free_time');
+
+  useEffect(() => {
+    const prevIdx = prevTodayIndexRef.current;
+    if (prevIdx !== todayIndex) {
+      prevTodayIndexRef.current = todayIndex;
+      setSelectedDay((curr) => (curr === prevIdx ? todayIndex : curr));
+    }
+  }, [todayIndex]);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [jumpSeq, setJumpSeq] = useState<number>(0);
