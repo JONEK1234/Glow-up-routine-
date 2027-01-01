@@ -26,6 +26,8 @@ interface ChecklistAnnualSectionProps {
   onSelectDateForTodayView: (dateIso: string) => void;
 }
 
+type YearScope = 'all' | number;
+
 export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
   habits,
   history,
@@ -34,35 +36,85 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
   onSelectDateForTodayView
 }) => {
   const todayIso = getTodayLocalIso();
+  const todayParts = parseIsoParts(todayIso) || { year: 2026, month: 12, day: 31 };
   const startParts = parseIsoParts(routineStartIso) || { year: 2026, month: 9, day: 14 };
-  const yearEndIso = `${startParts.year}-12-31`;
 
+  // Include both the routine start year (e.g. 2026) and the upcoming/current new year (e.g. 2027)
+  const startYear = startParts.year;
+  const targetLatestYear = useMemo(() => {
+    const endOfTodayYear = `${todayParts.year}-12-31`;
+    const rollingYear = todayIso >= endOfTodayYear ? todayParts.year + 1 : todayParts.year;
+    return Math.max(startYear + 1, rollingYear, 2027);
+  }, [startYear, todayIso, todayParts.year]);
+
+  const availableYears = useMemo(() => {
+    const list: number[] = [];
+    for (let y = startYear; y <= targetLatestYear; y++) {
+      list.push(y);
+    }
+    return list;
+  }, [startYear, targetLatestYear]);
+
+  // Default to 'all' so both 2026 and 2027 are counted together immediately
+  const [yearScope, setYearScope] = useState<YearScope>('all');
   const [isEditingStart, setIsEditingStart] = useState(false);
   const [draftStartIso, setDraftStartIso] = useState(routineStartIso);
   const [selectedMapDayIso, setSelectedMapDayIso] = useState<string>(todayIso);
 
-  // 1. Annual Journey math (14 Settembre -> 31 Dicembre)
+  const periodRange = useMemo(() => {
+    if (yearScope === 'all') {
+      return {
+        startIso: routineStartIso,
+        endIso: `${targetLatestYear}-12-31`,
+        label: `${formatShortDateIt(routineStartIso)} → 31 Dic ${targetLatestYear}`,
+        shortLabel: `${startYear}–${targetLatestYear}`
+      };
+    }
+    const startIso = yearScope === startYear ? routineStartIso : `${yearScope}-01-01`;
+    const endIso = `${yearScope}-12-31`;
+    return {
+      startIso,
+      endIso,
+      label: `${formatShortDateIt(startIso)} → 31 Dic ${yearScope}`,
+      shortLabel: String(yearScope)
+    };
+  }, [yearScope, routineStartIso, startYear, targetLatestYear]);
+
+  // Active countdown always points to the current/next unfinished year-end when viewing 'all'
+  const countdownYear = useMemo(() => {
+    if (yearScope !== 'all') return yearScope;
+    const endOfCurrentYear = `${todayParts.year}-12-31`;
+    return todayIso >= endOfCurrentYear ? todayParts.year + 1 : todayParts.year;
+  }, [yearScope, todayIso, todayParts.year]);
+
+  const countdownEndIso = `${countdownYear}-12-31`;
+
+  // 1. Journey math for the active scope (supports multi-year: 2026 + 2027+)
   const annualMetrics = useMemo(() => {
-    const totalPeriodDays = Math.max(1, diffDaysIso(routineStartIso, yearEndIso) + 1);
-    const rawElapsed = diffDaysIso(routineStartIso, todayIso) + 1;
+    const totalPeriodDays = Math.max(1, diffDaysIso(periodRange.startIso, periodRange.endIso) + 1);
+    const rawElapsed = diffDaysIso(periodRange.startIso, todayIso) + 1;
     const elapsedDays = Math.max(0, Math.min(totalPeriodDays, rawElapsed));
-    const remainingToYearEnd = Math.max(0, diffDaysIso(todayIso, yearEndIso));
-    const yearEndBreakdown = calcMonthsWeeksDaysRemaining(todayIso, yearEndIso);
     const periodProgressPct = Math.min(
       100,
       Math.max(0, Math.round((elapsedDays / totalPeriodDays) * 100))
     );
 
-    // Aggregate completion from routineStartIso up to min(todayIso, yearEndIso)
-    const endAggregateIso = todayIso < yearEndIso ? todayIso : yearEndIso;
+    const isScopeFinished = todayIso >= periodRange.endIso;
+    const isScopeNotStarted = todayIso < periodRange.startIso;
+
+    const remainingToCountdownEnd = Math.max(0, diffDaysIso(todayIso, countdownEndIso));
+    const countdownBreakdown = calcMonthsWeeksDaysRemaining(todayIso, countdownEndIso);
+
+    // Aggregate completion from periodRange.startIso up to min(todayIso, periodRange.endIso)
+    const endAggregateIso = todayIso < periodRange.endIso ? todayIso : periodRange.endIso;
     let totalDone = 0;
     let totalPossible = 0;
     let perfectDays = 0;
     let activeDaysCount = 0;
 
-    if (endAggregateIso >= routineStartIso) {
-      let cursor = routineStartIso;
-      for (let guard = 0; guard < 400; guard++) {
+    if (endAggregateIso >= periodRange.startIso) {
+      let cursor = periodRange.startIso;
+      for (let guard = 0; guard < 4000; guard++) {
         const stats = getDayCompletionStats(cursor, habits, history, todayIso);
         totalDone += stats.completedCount;
         totalPossible += stats.activeCount;
@@ -78,92 +130,125 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
     const overallPeriodPercent =
       totalPossible > 0 ? Math.min(100, Math.round((totalDone / totalPossible) * 100)) : 0;
 
+    // Year-specific quick summary when viewing both years
+    const prevYearEndIso = `${startYear}-12-31`;
+    const isPrevYearEnded = todayIso >= prevYearEndIso;
+    const prevYearTotalDays = Math.max(1, diffDaysIso(routineStartIso, prevYearEndIso) + 1);
+
     return {
       totalPeriodDays,
       elapsedDays,
-      remainingToYearEnd,
-      yearEndBreakdown,
       periodProgressPct,
+      isScopeFinished,
+      isScopeNotStarted,
+      remainingToCountdownEnd,
+      countdownBreakdown,
       totalDone,
       totalPossible,
       perfectDays,
       activeDaysCount,
-      overallPeriodPercent
+      overallPeriodPercent,
+      isPrevYearEnded,
+      prevYearTotalDays
     };
-  }, [routineStartIso, yearEndIso, todayIso, habits, history]);
+  }, [periodRange, todayIso, countdownEndIso, habits, history, routineStartIso, startYear]);
 
-  // 2. Month-by-month blocks from start month (Sept 14) to December 31
+  // 2. Month-by-month blocks spanning the selected period (e.g. Set 2026 -> Dic 2027)
   const annualMonths = useMemo(() => {
-    const startMonth0 = startParts.month - 1;
+    const startP = parseIsoParts(periodRange.startIso) || { year: startYear, month: 9, day: 14 };
+    const endP = parseIsoParts(periodRange.endIso) || { year: targetLatestYear, month: 12, day: 31 };
+
     const blocks: {
+      key: string;
       year: number;
+      shortYear: string;
       month0: number;
       name: string;
       shortName: string;
+      isFirstMonthOfRoutine: boolean;
+      isYearStart: boolean;
       days: { iso: string; day: number; percent: number; isFuture: boolean; isToday: boolean }[];
       avgPercent: number;
       completedChecks: number;
       possibleChecks: number;
     }[] = [];
 
-    for (let m0 = startMonth0; m0 <= 11; m0++) {
-      const daysInM = new Date(startParts.year, m0 + 1, 0).getDate();
-      const firstDay = m0 === startMonth0 ? startParts.day : 1;
-      const days: { iso: string; day: number; percent: number; isFuture: boolean; isToday: boolean }[] = [];
-      let completedChecks = 0;
-      let possibleChecks = 0;
+    for (let y = startP.year; y <= endP.year; y++) {
+      const mStart = y === startP.year ? startP.month - 1 : 0;
+      const mEnd = y === endP.year ? endP.month - 1 : 11;
 
-      for (let d = firstDay; d <= daysInM; d++) {
-        const iso = `${startParts.year}-${String(m0 + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const stats = getDayCompletionStats(iso, habits, history, todayIso);
-        days.push({
-          iso,
-          day: d,
-          percent: stats.percent,
-          isFuture: stats.isFuture,
-          isToday: iso === todayIso
-        });
-        if (!stats.isFuture) {
-          completedChecks += stats.completedCount;
-          possibleChecks += stats.activeCount;
+      for (let m0 = mStart; m0 <= mEnd; m0++) {
+        const daysInM = new Date(y, m0 + 1, 0).getDate();
+        const firstDay = y === startP.year && m0 === startP.month - 1 ? startP.day : 1;
+        const lastDay = y === endP.year && m0 === endP.month - 1 ? endP.day : daysInM;
+
+        const days: {
+          iso: string;
+          day: number;
+          percent: number;
+          isFuture: boolean;
+          isToday: boolean;
+        }[] = [];
+        let completedChecks = 0;
+        let possibleChecks = 0;
+
+        for (let d = firstDay; d <= lastDay; d++) {
+          const iso = `${y}-${String(m0 + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const stats = getDayCompletionStats(iso, habits, history, todayIso);
+          days.push({
+            iso,
+            day: d,
+            percent: stats.percent,
+            isFuture: stats.isFuture,
+            isToday: iso === todayIso
+          });
+          if (!stats.isFuture) {
+            completedChecks += stats.completedCount;
+            possibleChecks += stats.activeCount;
+          }
         }
-      }
 
-      blocks.push({
-        year: startParts.year,
-        month0: m0,
-        name: MONTHS_IT[m0],
-        shortName: MONTHS_SHORT_IT[m0],
-        days,
-        avgPercent:
-          possibleChecks > 0 ? Math.min(100, Math.round((completedChecks / possibleChecks) * 100)) : 0,
-        completedChecks,
-        possibleChecks
-      });
+        blocks.push({
+          key: `${y}-${m0}`,
+          year: y,
+          shortYear: `'${String(y).slice(-2)}`,
+          month0: m0,
+          name: MONTHS_IT[m0],
+          shortName: MONTHS_SHORT_IT[m0],
+          isFirstMonthOfRoutine: y === startParts.year && m0 === startParts.month - 1,
+          isYearStart: m0 === 0,
+          days,
+          avgPercent:
+            possibleChecks > 0 ? Math.min(100, Math.round((completedChecks / possibleChecks) * 100)) : 0,
+          completedChecks,
+          possibleChecks
+        });
+      }
     }
     return blocks;
-  }, [startParts, habits, history, todayIso]);
+  }, [periodRange, startYear, targetLatestYear, startParts, habits, history, todayIso]);
 
-  // 3. Per-habit consistency across routineStartIso -> todayIso
+  // 3. Per-habit consistency across the selected period (up to todayIso)
   const perHabitAnnualStats = useMemo(() => {
+    const endCursor = todayIso < periodRange.endIso ? todayIso : periodRange.endIso;
     return habits.map((habit) => {
       let done = 0;
       let scheduled = 0;
-      if (todayIso >= routineStartIso) {
-        let cursor = routineStartIso;
-        for (let guard = 0; guard < 400; guard++) {
+      if (endCursor >= periodRange.startIso) {
+        let cursor = periodRange.startIso;
+        for (let guard = 0; guard < 4000; guard++) {
           if (isHabitScheduledForIso(habit, cursor)) {
             scheduled += 1;
             if (history[cursor]?.[habit.id]) done += 1;
           }
-          if (cursor >= todayIso) break;
+          if (cursor >= endCursor) break;
           cursor = addDaysIso(cursor, 1);
         }
       }
       const percent = scheduled > 0 ? Math.round((done / scheduled) * 100) : 0;
       return { habit, done, scheduled, percent };
     });
-  }, [habits, history, routineStartIso, todayIso]);
+  }, [habits, history, periodRange, todayIso]);
 
   // 4. Future Milestone Countdowns (14 Marzo 2027 & 1 Giugno 2027)
   const milestoneCards = useMemo(() => {
@@ -178,7 +263,10 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
     ) => {
       const remaining = calcMonthsWeeksDaysRemaining(todayIso, targetIso);
       const totalSpanFromStart = Math.max(1, diffDaysIso(routineStartIso, targetIso));
-      const elapsedFromStart = Math.max(0, Math.min(totalSpanFromStart, diffDaysIso(routineStartIso, todayIso)));
+      const elapsedFromStart = Math.max(
+        0,
+        Math.min(totalSpanFromStart, diffDaysIso(routineStartIso, todayIso))
+      );
       const journeyPct = Math.min(100, Math.round((elapsedFromStart / totalSpanFromStart) * 100));
       const totalWeeks = Math.floor(remaining.totalDays / 7);
       const extraDaysAfterWeeks = remaining.totalDays % 7;
@@ -326,17 +414,18 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
       </div>
 
       {/* =================================================================== */}
-      {/* PERCORSO ANNUALE: DAL 14 SETTEMBRE FINO A FINE ANNO (31 DICEMBRE)   */}
+      {/* PERCORSO ANNUALE: CONTA SIA IL 2026 CHE IL 2027 (E ANNI SUCCESSIVI) */}
       {/* =================================================================== */}
       <div className="p-4 rounded-2xl bg-[#15181E] border border-white/10 space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-blue-400" />
-              <span>Percorso Annuale ({formatShortDateIt(routineStartIso)} → 31 Dic {startParts.year})</span>
+              <Calendar className="w-4 h-4 text-blue-400 shrink-0" />
+              <span>Percorso Annuale ({periodRange.label})</span>
             </h3>
             <p className="text-[11px] text-gray-400 mt-0.5 tabular-nums">
-              Periodo totale di {annualMetrics.totalPeriodDays} giorni fino a fine anno
+              Periodo totale di {annualMetrics.totalPeriodDays} giorni
+              {yearScope === 'all' ? ` (include ${availableYears.join(' + ')})` : ''}
             </p>
           </div>
 
@@ -354,8 +443,40 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
           </button>
         </div>
 
+        {/* Year Scope Switcher: Tutto (2026+2027) | 2026 | 2027 */}
+        <div className="grid grid-cols-3 gap-1.5 bg-black/45 p-1 rounded-xl border border-white/10">
+          <button
+            type="button"
+            onClick={() => setYearScope('all')}
+            className={`min-h-[34px] rounded-lg text-[11px] font-bold transition-all cursor-pointer tabular-nums ${
+              yearScope === 'all'
+                ? 'bg-blue-500 text-white shadow-sm'
+                : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            Tutto ({startYear}–{targetLatestYear})
+          </button>
+          {availableYears.slice(-2).map((y) => (
+            <button
+              key={y}
+              type="button"
+              onClick={() => setYearScope(y)}
+              className={`min-h-[34px] rounded-lg text-[11px] font-bold transition-all cursor-pointer tabular-nums ${
+                yearScope === y
+                  ? 'bg-blue-500 text-white shadow-sm'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              {y}
+            </button>
+          ))}
+        </div>
+
         {isEditingStart && (
-          <form onSubmit={handleSaveStart} className="p-3 rounded-xl bg-black/50 border border-white/10 flex items-center gap-2 flex-wrap">
+          <form
+            onSubmit={handleSaveStart}
+            className="p-3 rounded-xl bg-black/50 border border-white/10 flex items-center gap-2 flex-wrap"
+          >
             <input
               type="date"
               value={draftStartIso}
@@ -384,20 +505,32 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
           </form>
         )}
 
-        {/* 4 Key Annual Stats */}
+        {/* Key Annual Stats */}
         <div className="grid grid-cols-2 gap-2.5">
           <div className="p-3 rounded-xl bg-black/45 border border-white/5">
-            <span className="text-[10px] text-gray-400 block">Giorni Rimanenti Fine Anno</span>
+            <span className="text-[10px] text-gray-400 block">
+              {yearScope !== 'all' && annualMetrics.isScopeFinished
+                ? `Anno ${yearScope} Completato`
+                : `Fine Anno ${countdownYear}`}
+            </span>
             <strong className="text-xl font-black text-amber-300 tabular-nums">
-              {annualMetrics.remainingToYearEnd} giorni
+              {yearScope !== 'all' && annualMetrics.isScopeFinished
+                ? `${annualMetrics.elapsedDays} gg`
+                : `${annualMetrics.remainingToCountdownEnd} giorni`}
             </strong>
             <span className="text-[10px] text-gray-400 block mt-0.5 tabular-nums">
-              {formatBreakdownItalian(annualMetrics.yearEndBreakdown)}
+              {yearScope !== 'all' && annualMetrics.isScopeFinished
+                ? `Fino al 31 Dic ${yearScope}`
+                : formatBreakdownItalian(annualMetrics.countdownBreakdown)}
             </span>
           </div>
 
           <div className="p-3 rounded-xl bg-black/45 border border-white/5">
-            <span className="text-[10px] text-gray-400 block">Giorni Trascorsi (Dal 14 Set)</span>
+            <span className="text-[10px] text-gray-400 block">
+              {yearScope === 'all'
+                ? `Giorni Trascorsi (${startYear}–${targetLatestYear})`
+                : `Giorni Trascorsi (${yearScope})`}
+            </span>
             <strong className="text-xl font-black text-blue-300 tabular-nums">
               {annualMetrics.elapsedDays} / {annualMetrics.totalPeriodDays}
             </strong>
@@ -407,10 +540,15 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
           </div>
         </div>
 
-        {/* Year-end Progress Bar */}
+        {/* Period Progress Bar */}
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] text-gray-300 tabular-nums">
-            <span>Avanzamento anno dal 14 Settembre</span>
+            <span>
+              Avanzamento {yearScope === 'all' ? `${startYear} + ${targetLatestYear}` : yearScope}
+              {yearScope === 'all' && annualMetrics.isPrevYearEnded
+                ? ` (${startYear} concluso: ${annualMetrics.prevYearTotalDays} gg)`
+                : ''}
+            </span>
             <strong className="text-white">{annualMetrics.periodProgressPct}%</strong>
           </div>
           <div className="h-2.5 rounded-full bg-black/60 border border-white/5 overflow-hidden">
@@ -421,12 +559,12 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
           </div>
         </div>
 
-        {/* Monthly Trend Bar Comparison (Set -> Dic) */}
+        {/* Monthly Trend Bar Comparison */}
         <div className="space-y-2 pt-2 border-t border-white/10">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-gray-200 flex items-center gap-1.5">
               <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
-              <span>Grafico Mensile Annuale (Set → Dic)</span>
+              <span>Grafico Mensile ({periodRange.shortLabel})</span>
             </span>
             <span className="text-[10px] text-gray-400">Media per mese</span>
           </div>
@@ -434,81 +572,102 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
           <div className="grid grid-cols-4 gap-2 pt-1">
             {annualMonths.map((m) => (
               <div
-                key={m.month0}
-                className="p-2.5 rounded-xl bg-black/45 border border-white/5 flex flex-col items-center gap-1.5"
+                key={m.key}
+                className={`p-2 rounded-xl bg-black/45 border flex flex-col items-center gap-1 ${
+                  m.year === todayParts.year ? 'border-white/10' : 'border-cyan-500/20'
+                }`}
               >
                 <span className="text-[11px] font-bold text-blue-300 tabular-nums">
                   {m.avgPercent}%
                 </span>
-                <div className="w-full h-16 bg-white/5 rounded-lg flex items-end overflow-hidden p-0.5">
+                <div className="w-full h-14 bg-white/5 rounded-lg flex items-end overflow-hidden p-0.5">
                   <div
-                    className="w-full rounded-md bg-gradient-to-t from-blue-600 to-cyan-400 transition-all duration-500"
+                    className={`w-full rounded-md transition-all duration-500 ${
+                      m.year >= 2027
+                        ? 'bg-gradient-to-t from-cyan-600 to-emerald-400'
+                        : 'bg-gradient-to-t from-blue-600 to-cyan-400'
+                    }`}
                     style={{ height: `${Math.max(4, m.avgPercent)}%` }}
                   />
                 </div>
-                <span className="text-[11px] font-semibold text-gray-200">{m.shortName}</span>
+                <span className="text-[10px] font-semibold text-gray-200 whitespace-nowrap">
+                  {m.shortName}{' '}
+                  <span className="text-gray-500 font-normal">{m.shortYear}</span>
+                </span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Annual Day-by-Day Heatmap (14 Set -> 31 Dic) */}
+        {/* Multi-Year Day-by-Day Heatmap */}
         <div className="space-y-3 pt-2 border-t border-white/10">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-gray-200">
-              Mappa Annuale Giorno per Giorno
+              Mappa Giorno per Giorno ({periodRange.shortLabel})
             </span>
-            <span className="text-[10px] text-gray-400">
-              Tocca un quadratino
-            </span>
+            <span className="text-[10px] text-gray-400">Tocca un quadratino</span>
           </div>
 
           <div className="space-y-2.5">
-            {annualMonths.map((m) => (
-              <div key={m.month0} className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-gray-300">
-                    {m.name} {m.month0 === startParts.month - 1 ? `(dal ${startParts.day})` : ''}
-                  </span>
-                  <span className="text-gray-400 tabular-nums">
-                    {m.completedChecks}/{m.possibleChecks} ({m.avgPercent}%)
-                  </span>
-                </div>
+            {annualMonths.map((m, idx) => (
+              <React.Fragment key={m.key}>
+                {yearScope === 'all' && (idx === 0 || m.isYearStart) && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300">
+                      Anno {m.year}
+                    </span>
+                    <div className="h-px flex-1 bg-white/10" />
+                  </div>
+                )}
 
-                <div className="flex flex-wrap gap-1">
-                  {m.days.map((d) => {
-                    const isSelected = d.iso === selectedMapDayIso;
-                    let colorClass = 'bg-[#171C26] border-white/10';
-                    if (d.isFuture) {
-                      colorClass = 'bg-[#0E1219] border-white/5 opacity-45';
-                    } else if (d.percent === 100) {
-                      colorClass = 'bg-[#3B82F6] border-[#60A5FA]';
-                    } else if (d.percent >= 70) {
-                      colorClass = 'bg-blue-500/65 border-blue-400/60';
-                    } else if (d.percent >= 35) {
-                      colorClass = 'bg-blue-500/35 border-blue-400/40';
-                    } else if (d.percent > 0) {
-                      colorClass = 'bg-blue-500/15 border-blue-400/25';
-                    }
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-gray-300">
+                      {m.name} {m.year}
+                      {m.isFirstMonthOfRoutine ? ` (dal ${startParts.day})` : ''}
+                    </span>
+                    <span className="text-gray-400 tabular-nums">
+                      {m.completedChecks}/{m.possibleChecks} ({m.avgPercent}%)
+                    </span>
+                  </div>
 
-                    return (
-                      <button
-                        key={d.iso}
-                        type="button"
-                        onClick={() => setSelectedMapDayIso(d.iso)}
-                        title={`${d.day} ${m.shortName}: ${d.isFuture ? 'Futuro' : `${d.percent}%`}`}
-                        className={`w-5 h-5 rounded-[5px] border text-[8px] font-bold tabular-nums flex items-center justify-center cursor-pointer transition-transform active:scale-90 ${colorClass} ${
-                          d.isToday ? 'ring-1 ring-cyan-300' : ''
-                        } ${isSelected ? 'ring-2 ring-white' : ''}`}
-                      >
-                        <span className={d.isFuture ? 'text-gray-600' : 'text-white/80'}>
-                          {d.day}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <div className="flex flex-wrap gap-1">
+                    {m.days.map((d) => {
+                      const isSelected = d.iso === selectedMapDayIso;
+                      let colorClass = 'bg-[#171C26] border-white/10';
+                      if (d.isFuture) {
+                        colorClass = 'bg-[#0E1219] border-white/5 opacity-45';
+                      } else if (d.percent === 100) {
+                        colorClass = 'bg-[#3B82F6] border-[#60A5FA]';
+                      } else if (d.percent >= 70) {
+                        colorClass = 'bg-blue-500/65 border-blue-400/60';
+                      } else if (d.percent >= 35) {
+                        colorClass = 'bg-blue-500/35 border-blue-400/40';
+                      } else if (d.percent > 0) {
+                        colorClass = 'bg-blue-500/15 border-blue-400/25';
+                      }
+
+                      return (
+                        <button
+                          key={d.iso}
+                          type="button"
+                          onClick={() => setSelectedMapDayIso(d.iso)}
+                          title={`${d.day} ${m.shortName} ${m.year}: ${
+                            d.isFuture ? 'Futuro' : `${d.percent}%`
+                          }`}
+                          className={`w-5 h-5 rounded-[5px] border text-[8px] font-bold tabular-nums flex items-center justify-center cursor-pointer transition-transform active:scale-90 ${colorClass} ${
+                            d.isToday ? 'ring-1 ring-cyan-300' : ''
+                          } ${isSelected ? 'ring-2 ring-white' : ''}`}
+                        >
+                          <span className={d.isFuture ? 'text-gray-600' : 'text-white/80'}>
+                            {d.day}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              </React.Fragment>
             ))}
           </div>
 
@@ -516,7 +675,9 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
           <div className="p-2.5 rounded-xl bg-black/50 border border-white/10 flex items-center justify-between gap-2 text-xs">
             <div>
               <span className="text-gray-400">Giorno: </span>
-              <strong className="text-white tabular-nums">{formatShortDateIt(selectedMapDayIso)}</strong>
+              <strong className="text-white tabular-nums">
+                {formatShortDateIt(selectedMapDayIso)}
+              </strong>
               <span className="text-gray-400"> · </span>
               <strong className="text-blue-300 tabular-nums">
                 {selectedDayStats.isFuture
@@ -537,10 +698,10 @@ export const ChecklistAnnualSection: React.FC<ChecklistAnnualSectionProps> = ({
           </div>
         </div>
 
-        {/* Per-Habit Consistency from 14 Settembre */}
+        {/* Per-Habit Consistency */}
         <div className="space-y-2 pt-2 border-t border-white/10">
           <div className="text-xs font-semibold text-gray-200">
-            Costanza Per Abitudine (Dal {formatShortDateIt(routineStartIso)})
+            Costanza Per Abitudine ({periodRange.shortLabel})
           </div>
           <div className="space-y-2">
             {perHabitAnnualStats.map(({ habit, done, scheduled, percent }) => {
